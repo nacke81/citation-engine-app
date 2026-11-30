@@ -45,7 +45,7 @@ def decide(d, st, ck):
     """-> (action, why, listing_url, diffs). action: none | fix | create | needs-human-paid | needs-human-route."""
     if d.get("build_route") == "none":
         return "needs-human-route", "no-route: Directory has no build route", None, None
-    if d.get("cost") == "paid":
+    if Q.cost_label(d.get("cost")) == "paid":
         return "needs-human-paid", "paid-tier: Directory charges for a listing; free listings only", None, None
     found = (ck or {}).get("result") == "found" if ck else (st or {}).get("last_result") == "found"
     if not found:
@@ -63,7 +63,8 @@ def decide(d, st, ck):
 
 def make_row(d, action, why, url, diffs, day, canon):
     dom = d["domain"]
-    base = {"directory": dom, "priority": d.get("priority"), "da": d.get("da"), "found_on": day, "cost": "free" if d.get("cost") != "paid" else "paid",
+    base = {"directory": dom, "priority": d.get("priority"), "da": d.get("da"), "found_on": day, "cost": Q.cost_label(d.get("cost")),   # t_c2310ea2: free only when the Catalog says free
+
             "signup_url": d.get("signup_url"), "claim_url": d.get("claim_url"), "build_note": why}
     if action == "fix":
         x = (diffs or [{}])[0]

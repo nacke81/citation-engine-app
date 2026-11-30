@@ -401,8 +401,9 @@ def _find(q, row_id):
 
 def _kind_of(q, row_id):
     for _key, kind, rows in _row_lists(q):
-        if any(r.get("id") == row_id for r in rows):
-            return kind
+        for r in rows:
+            if r.get("id") == row_id:
+                return r["kind"] if r.get("kind") in ("fix", "create") else kind   # t_c2310ea2: the row's own kind beats the list it sits in (NM create rows sit in fix_queue)
     return "fix"
 
 
@@ -808,12 +809,15 @@ def create_row(client, domain, kind, *, queue_path=None, today=None, dry_run=Fal
     taken = {r.get("id") for _k, _kd, rows in _row_lists(q) for r in rows}
     if rid in taken: rid = "%s%s-%s" % (t["row_prefix"] or "", kind, domain.replace(".", "-"))
     if rid in taken: raise TransitionRefused("row id %s would collide" % rid)
-    row = {"id": rid, "group": "C-new-row", "kind": kind, "directory": domain, "state": "queued", "cost": "free", "mike_approval": None,
+    row = {"id": rid, "group": "C-new-row", "kind": kind, "directory": domain, "state": "queued", "cost": "unknown", "mike_approval": None,   # t_c2310ea2: unknown until the Catalog says free (below)
            "build_note": (note or "row added by transitions.py --create-row (t_cb7bad04); no listing read yet").strip(),
            "history": [{"at": day, "from": None, "to": "queued", "evidence_url": None, "note": "row created (--create-row)"}]}
+    if kind == "create": row["build_action"] = "create"   # t_c2310ea2: a create row says so itself, wherever its list sits
     out = {"dry_run": bool(dry_run), "client": client, "queue": path, "row": row, "backup": None, "directory_row_added": False}
     if directories is not None or D.enabled():   # t_9a722352: the Directory row first (the park's status row has an FK to it); a clear refusal, nothing written, when it cannot be added
-        try: out["directory_row_added"] = D.ensure_directory(directories or D.DirDB(), domain, day, dry_run=dry_run)
+        try:
+            out["directory_row_added"] = D.ensure_directory(directories or D.DirDB(), domain, day, dry_run=dry_run)
+            row["cost"] = D.catalog_cost(directories or D.DirDB(), domain)   # t_c2310ea2: the Catalog's word, `unknown` when it has none
         except Exception as e: raise TransitionRefused("%s is not in ce_directories and could not be added (%s: %s); nothing written" % (domain, type(e).__name__, e))
     if dry_run: return out
     import nm_transitions as NMT   # t_13adf93c: shared per-write backup, reported only when this call created it

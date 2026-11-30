@@ -126,6 +126,13 @@ def not_due(row, today=None):
 NM_ROW_PREFIX = "nm-"   # rows of nm-fix-queue.json (t_00a75d04); SCC row ids never start with it
 
 
+def cost_label(value):
+    """t_c2310ea2: the ONE mapping from a Catalog cost to a queue row label. `free` only for the string free (trim, any case), `paid` for paid,
+    everything else (unknown, empty, None, a note, a number) is `unknown`. Unknown cost is not free."""
+    v = value.strip().lower() if isinstance(value, str) else None
+    return v if v in ("free", "paid") else "unknown"
+
+
 def is_nm_row(row):
     return str((row or {}).get("id") or "").startswith(NM_ROW_PREFIX)
 
@@ -157,8 +164,8 @@ def submit_row(row, get_login, free_only=True, record=None, live=False, to="subm
     if to not in ("submitted", "created-unlisted"): raise SubmitRefused("a build records submitted or created-unlisted, not %r" % (to,))
     if row.get("state") != "queued" and not (live and row.get("state") in LIVE_FROM):
         raise SubmitRefused("row %s is not queued" % row.get("id"))
-    if free_only and not str(row.get("cost", "")).startswith("free"):
-        raise SubmitRefused("paid rows are out of scope")
+    if free_only and cost_label(row.get("cost")) != "free":   # t_c2310ea2: only a row labelled free passes; the label comes from the Catalog (buildrows.make_row)
+        raise SubmitRefused("paid rows are out of scope" if cost_label(row.get("cost")) == "paid" else "cost_unknown: row %s has no free cost proof (cost %r); free listings only" % (row.get("id"), row.get("cost")))
     item = row.get("vaultwarden_item")
     if not item:
         raise SubmitRefused("login missing for row %s" % row.get("id"))
