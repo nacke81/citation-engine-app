@@ -182,7 +182,7 @@ def plain_g2b(u):
     if u.startswith("https://site-example.com/"): return R.Page(200, u, "Home\nPinewick Test Bakery\n41 Nowhere Row\nTestville, TN 39998\n(615) 555-0142\n")
     return R.Page(200, u, "No results")
 zq = ztq([qrow("zzt-fix-bbb", directory="bbb.org", state="submitted"), qrow("zzt-fix-site", directory="site-example.com", state="submitted", listing_url="https://site-example.com/pinewick-test-bakery")])
-zres = R.recheck(json.load(open(zq)), cfg.IDENT, plain=plain_g2b, chrome=None, use_chrome=False, record=lambda *a, **k: recs.append(a) or {}, today=DAY, write=True, queue_path=zq)
+zres = R.recheck(json.load(open(zq)), cfg.IDENT, plain=plain_g2b, chrome=None, use_chrome=False, db=db, record=lambda *a, **k: recs.append(a) or {}, today=DAY, write=True, queue_path=zq)
 bbb_asked = [u for u in asked if "bbb.org" in u]
 check("G2b a ZZT row runs through recheck: the BBB search asked for ITS name and city (not NM's, not SCC's)", len(bbb_asked) == 1 and "Pinewick" in bbb_asked[0] and "Testville" in bbb_asked[0] and not OTHERS.search(" ".join(asked)), str(asked))
 by = {r["row"]: r for r in zres}
