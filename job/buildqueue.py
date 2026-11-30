@@ -4,9 +4,11 @@ This module makes no outbound calls of any kind. A live Directory adapter does n
 submit_row refuses unless the row carries a Mike approval recorded for that exact row id, and unless the login can be read from
 Vaultwarden at run time (injected getter; missing or failing -> refuse). SCC only.
 """
-import json, os
+import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import businesses as B
 # The real queue holds the client's identity, so it lives outside the repo (like the identity file). Tests point CE_QUEUE at a placeholder fixture.
 QUEUE_PATH = os.environ.get("CE_QUEUE") or os.path.expandvars("%LOCALAPPDATA%/citation-engine/queue/scc-fix-create-queue.json")
 LISTING_STATES = ("live", "pending-verify", "submitted", "created-unlisted")
@@ -36,7 +38,7 @@ def parse_rows(q):
     if len(set(ids)) != len(ids) or not all(ids):
         raise QueueError("queue row ids missing or duplicated")
     for r in rows:
-        if r.get("state") not in QUEUE_TO_PORTAL and not (r.get("state") == SKIPPED and is_nm_row(r)):   # skipped: NM rows only (t_5ddb67a4)
+        if r.get("state") not in QUEUE_TO_PORTAL and not (r.get("state") in B.extra_states(biz_of(r))):   # skipped: only a business whose intake file lists it (t_5ddb67a4, v3 slice 1)
             raise QueueError("row %s has invalid state %r" % (r["id"], r.get("state")))
         if not r.get("directory"):
             raise QueueError("row %s has no directory" % r["id"])
@@ -123,7 +125,7 @@ def not_due(row, today=None):
     return str(due) if due and str(due) > str(day) else None
 
 
-NM_ROW_PREFIX = "nm-"   # rows of nm-fix-queue.json (t_00a75d04); SCC row ids never start with it
+# The row-id prefix of a business's queue file is data now: config/businesses/<code>.json queue.row_prefix (v3 slice 1).
 
 
 def cost_label(value):
@@ -133,15 +135,16 @@ def cost_label(value):
     return v if v in ("free", "paid") else "unknown"
 
 
-def is_nm_row(row):
-    return str((row or {}).get("id") or "").startswith(NM_ROW_PREFIX)
+def biz_of(row):
+    """The business code that owns a queue row: its intake file's row prefix says so (job/businesses.py). Data, not a branch on a name."""
+    return B.of_row(row)
 
 
 def nate_approval_ok(row):
     """Nate's release on an NM queue row (no Mike gate on NM citations, plan 11/10). {by: nate, card: t_<id>, at: <iso>, row_id: <this row's id>}, stamped by
-    job/release.py. Valid on NM rows only: an SCC row with the same field is still refused."""
+    job/release.py. Valid only for a business whose intake file says nate_release: any other row with the same field is still refused."""
     a = (row or {}).get("approval")
-    return (is_nm_row(row) and isinstance(a, dict) and a.get("by") == "nate" and bool(a.get("at"))
+    return (B.flag(biz_of(row), "nate_release") and isinstance(a, dict) and a.get("by") == "nate" and bool(a.get("at"))
             and str(a.get("card") or "").startswith("t_") and a.get("row_id") == row.get("id"))
 
 
@@ -160,7 +163,7 @@ def submit_row(row, get_login, free_only=True, record=None, live=False, to="subm
     live=True is build_runner --live after the Directory build succeeded (t_df278575): the same refusals apply, a queued/found/needs-human row may move,
     and the `submitted` transition is recorded by default (no env flag). Refusals raise before anything is recorded. This function itself never contacts a Directory."""
     if not approval_ok(row):
-        raise SubmitRefused(("no Nate release recorded for NM row %s" if is_nm_row(row) else "no Mike approval recorded for row %s") % row.get("id"))
+        raise SubmitRefused(("no Nate release recorded for row %s" if B.flag(biz_of(row), "nate_release") else "no Mike approval recorded for row %s") % row.get("id"))
     if to not in ("submitted", "created-unlisted"): raise SubmitRefused("a build records submitted or created-unlisted, not %r" % (to,))
     if row.get("state") != "queued" and not (live and row.get("state") in LIVE_FROM):
         raise SubmitRefused("row %s is not queued" % row.get("id"))
@@ -179,18 +182,13 @@ def submit_row(row, get_login, free_only=True, record=None, live=False, to="subm
     # Success path: record the submitted state (queue + Local SEO + gated Activities). submit_row is still a dry run (no Directory adapter
     # exists), so recording is opt-in via CE_RECORD_TRANSITIONS=1 or an injected record(); once a live adapter lands, flip the default.
     if record is None and (live or os.environ.get("CE_RECORD_TRANSITIONS") == "1"):
-        if is_nm_row(row):   # t_00a75d04 r2: NM rows are recorded in nm-fix-queue.json by their own writer; transitions.py is SCC-only
-            import nm_transitions
-            import functools
-            record = functools.partial(nm_transitions.record_transition, side_effects=True)   # t_2211682c: the NM build writer also posts the Activities row / closes Your turn
-        else:
-            import transitions
-            record = transitions.record_transition
+        import transitions   # v3 slice 1: one writer for every business; the row's business picks its queue file, portal and Directory rows from its intake file
+        record = transitions.record_transition
     if record:
         note = "submitted via build queue" if to == "submitted" else "created via build queue; not public yet or NAP incomplete"
         extra = {}
         if captured_url: extra["listing_url"] = captured_url   # t_3ac43137: the confirmation / owner-view / permalink URL the Directory showed at submit
         if captured_id: extra["listing_id"] = captured_id
         if recheck_due: extra["recheck_due"] = recheck_due
-        res["recorded"] = record("NM" if is_nm_row(row) else "SCC", row["id"], to, row.get("listing_url"), note, **extra)
+        res["recorded"] = record(biz_of(row), row["id"], to, row.get("listing_url"), note, **extra)
     return res

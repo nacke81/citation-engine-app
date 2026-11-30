@@ -13,7 +13,8 @@ ce_directories.agent_access rules (reference facts, kept by whoever saw the wall
 import json, os, re, urllib.parse, urllib.request
 
 ENV_FILE = os.path.expandvars("%LOCALAPPDATA%/hermes/.env")
-BIZS = ("SCC", "NM")
+import businesses as _B
+BIZS = tuple(_B.codes())   # v3 slice 1: the business registry (config/businesses), not a literal pair
 WRITE_FLAG = "CE_DIRECTORIES_WRITE"   # set to 0 to switch the sink off (tests)
 QUEUE_STATES = ("queued", "found", "claimed-unverified", "created-unlisted", "submitted", "pending-verify", "needs-human", "live", "rejected")
 
@@ -90,7 +91,7 @@ def check_rows(db, checks, day):
     """ce_directory_status rows from build() checks. Keys are uniform (PostgREST batch upsert). Local '_claim' rides here and nowhere else."""
     out = []
     for c in checks:
-        if c.get("biz") not in BIZS: continue
+        if c.get("biz") not in _B.codes(): continue
         if c.get("note") == "no-method": continue   # nothing was tried: keep an earlier verdict (create-discovery, hand check)
         cl = c.get("_claim") or {}
         found = c.get("result") == "found"
@@ -137,7 +138,7 @@ def _access_updates(db, checks, day):
         cur = {}
     by = {}
     for c in checks:
-        if c.get("biz") in BIZS: by.setdefault(c["directory"], []).append(c)
+        if c.get("biz") in _B.codes(): by.setdefault(c["directory"], []).append(c)
     n = 0
     for d, cs in by.items():
         walled = any(c["result"] == "couldnt_check" and str(c.get("note") or "").split(":")[0] == "blocked" for c in cs)

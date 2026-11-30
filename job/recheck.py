@@ -952,7 +952,7 @@ def _permalink(row):
 
 def _biz_of(row):
     """t_5b3b4a3f: which client a queue row belongs to: nm-* ids are NM, everything else SCC."""
-    return "NM" if Q.is_nm_row(row) else "SCC"
+    return Q.biz_of(row)
 
 
 def _bk(row):

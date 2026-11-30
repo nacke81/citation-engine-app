@@ -22,7 +22,7 @@ class _NullCdp:
 class NullRec:
     def attach(self, ctx, pg): return _NullCdp()
     def render(self, out): return None
-BIZS = ["SCC", "NM", "FAKE"]
+BIZS = __import__("businesses").codes() + ["FAKE"]   # v3 slice 1: registry order (default business first) plus the made-up control
 KNOWN = {}      # (biz, directory) -> a listing URL we already hold (sitegate.known_listings); set by run.discover_live
 GUARD = None    # the run's SiteGuard, for the Directory own-search boxes that drive Chrome directly
 CAPPED = set(__import__("sitegate").DAILY_CAP)   # domains with a daily read cap (bizapedia.com)

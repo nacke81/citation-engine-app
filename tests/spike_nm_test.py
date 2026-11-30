@@ -1,6 +1,6 @@
 """CE v3 Spike golden checks (kanban t_62f64298). Run: python tests/spike_nm_test.py (CI). No network, no browser, no portal, no prod DB.
 
-  S1 branch count gate: the NM-only branch names appear in at most 15 lines in the 5 known job files and nowhere else (planted-branch negative control)
+  S1 branch count gate: the NM-only branch names appear nowhere (slice 1 target 0, was 15 in 5 files; planted-branch negative controls)
   S2 fence: submit_row refuses a paid row or a needs_code row with no matching approval; paid stays refused even with one; one negative control passes
   S3 proof writer is business-agnostic: record_proof / db_proof_by_directory / mirror take the business (NM posts biz NM, SCC default unchanged,
      no cross-business copy), with a source mutation that a hard-coded SCC fails
@@ -33,7 +33,7 @@ def raises(fn, exc):
 
 # ---- S1 branch count gate -------------------------------------------------------------------------------------------------------------------
 NAMES = re.compile("is_" + "nm_row|NM_ROW" + "_PREFIX")
-BASELINE = {"job/build_runner.py": 2, "job/buildqueue.py": 8, "job/nm_transitions.py": 2, "job/recheck.py": 1, "job/release.py": 2}   # main at 8af12eb: 15 hits, 5 files
+BASELINE = {}   # v3 slice 1: the two names are gone from every file (15 hits in 5 files on main at 8af12eb and at ee4ce37); the allowed count is now 0
 SKIP = {".git", "node_modules", "vendor", "__pycache__"}
 
 def hits(root):
@@ -49,16 +49,16 @@ def hits(root):
     return out
 
 def gate(h):
-    """True when no file is outside the baseline and none has more hits than the baseline, and the total is at most 15."""
-    return sum(h.values()) <= 15 and all(f in BASELINE and n <= BASELINE[f] for f, n in h.items())
+    """True only when the names appear nowhere (slice 1 target: 0 hits; was at most 15 in the 5 files of the old baseline)."""
+    return sum(h.values()) == 0 and all(f in BASELINE and n <= BASELINE[f] for f, n in h.items())
 
 h = hits(ROOT)
-check("S1 NM-branch names: at most 15 lines, only in the 5 known job files, none above its main count", gate(h), json.dumps(h, sort_keys=True))
+check("S1 NM-branch names: 0 lines in every tracked-type file (slice 1: was 15 in 5 files)", gate(h), json.dumps(h, sort_keys=True))
 plant = tempfile.mkdtemp()
 os.makedirs(os.path.join(plant, "job")); open(os.path.join(plant, "job", "new_side_path.py"), "w").write("if Q." + "is_nm" + "_row(row): pass\n")
 check("S1 negative control: a new NM branch in a new file is counted and the gate refuses it", gate(hits(plant)) is False and hits(plant) == {"job/new_side_path.py": 1}, str(hits(plant)))
 open(os.path.join(plant, "job", "buildqueue.py"), "w").write("\n".join("x = Q." + "is_nm" + "_row(r)" for _ in range(9)) + "\n")
-check("S1 negative control: a 9th hit in a known file (8 on main) is refused", gate({"job/buildqueue.py": 9}) is False and gate({"job/buildqueue.py": 8}) is True)
+check("S1 negative control: one hit in an old home file is refused too; an empty tree passes", gate({"job/buildqueue.py": 1}) is False and gate({}) is True)
 
 # ---- S2 fence -------------------------------------------------------------------------------------------------------------------------------
 def login(item): return {"u": "x", "p": "y"}   # a placeholder getter; the fence must refuse before it matters

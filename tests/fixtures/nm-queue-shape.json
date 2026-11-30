@@ -1,0 +1,28 @@
+{
+  "business": "Birch Media (placeholder)",
+  "canonical": {"name": "Birch Media", "address": "Testville, TN 37099 on every listing; street 200 Sample Ave only where the form requires it", "phone": "(615) 555-0100", "street_if_required": "200 Sample Ave"},
+  "generated": "2026-11-11",
+  "groups": {"A-free": "free edit/claim/create, no phone or SMS code expected", "B-code-window": "phone or SMS code expected", "C-new-row": "new listing"},
+  "fix_queue": [
+    {"id": "nm-fix-alpha", "group": "A-free", "directory": "alpha.example", "state": "live", "cost": "free", "mike_approval": null, "approval": {"by": "nate", "card": "t_76ce8d3c", "at": "2026-11-12T10:00:00-06:00", "row_id": "nm-fix-alpha"},
+     "listing_url": "https://alpha.example/birch", "evidence_url": "https://alpha.example/birch",
+     "proof": {"proof_url": "https://alpha.example/birch", "proof_nap": "Birch Media | Testville, TN 37099 | (615) 555-0100", "proof_at": "2026-11-25T02:24:00Z", "proof_nap_match": true, "build_action": "fix"},
+     "history": [{"at": "2026-11-12", "from": "queued", "to": "submitted", "evidence_url": null, "note": "submitted via build queue"}, {"at": "2026-11-13", "from": "submitted", "to": "live", "evidence_url": "https://alpha.example/birch", "note": "live"}]},
+    {"id": "nm-fix-bravo", "group": "A-free", "directory": "bravo.example", "state": "skipped", "cost": "unknown", "mike_approval": null, "approval": {"by": "nate", "card": "t_76ce8d3c", "at": "2026-11-12T10:00:00-06:00", "row_id": "nm-fix-bravo"},
+     "history": [{"at": "2026-11-14", "from": "needs-human", "to": "skipped", "evidence_url": null, "note": "ruling: not worth building"}]},
+    {"id": "nm-fix-charlie", "group": "B-code-window", "directory": "charlie.example", "state": "needs-human", "cost": "unknown", "mike_approval": null, "recheck_due": "2026-12-05",
+     "history": [{"at": "2026-11-15", "from": "queued", "to": "needs-human", "evidence_url": null, "note": "phone code expected", "reason_code": "phone_verify"}]},
+    {"id": "nm-fix-delta", "group": "A-free", "directory": "delta.example", "state": "submitted", "cost": "free", "mike_approval": null, "approval": {"by": "nate", "card": "t_76ce8d3c", "at": "2026-11-12T10:00:00-06:00", "row_id": "nm-fix-delta"},
+     "history": [{"at": "2026-11-16", "from": "queued", "to": "submitted", "evidence_url": null, "note": "submitted via build queue"}]},
+    {"id": "nm-fix-echo", "group": "C-new-row", "directory": "echo.example", "state": "pending-verify", "cost": "free", "mike_approval": null, "history": []},
+    {"id": "nm-fix-foxtrot", "group": "C-walled", "directory": "foxtrot.example", "state": "rejected", "cost": "unknown", "mike_approval": null, "history": []},
+    {"id": "nm-create-golf", "group": "C-new-row", "kind": "create", "build_action": "create", "directory": "golf.example", "state": "created-unlisted", "cost": "free", "mike_approval": null,
+     "history": [{"at": "2026-11-18", "from": "queued", "to": "created-unlisted", "evidence_url": null, "note": "created via build queue; not public yet or NAP incomplete"}]},
+    {"id": "nm-create-hotel", "group": "C-new-row", "kind": "create", "build_action": "create", "directory": "hotel.example", "state": "live", "cost": "free", "mike_approval": null,
+     "listing_url": "https://hotel.example/birch", "evidence_url": "https://hotel.example/birch",
+     "proof": {"proof_url": "https://hotel.example/birch", "proof_nap": "Birch Media | Testville, TN | (615) 555-0100", "proof_at": "2026-11-25T02:24:00Z", "proof_nap_match": true, "build_action": "new"},
+     "history": []},
+    {"id": "nm-create-india", "group": "C-new-row", "kind": "create", "build_action": "create", "directory": "india.example", "state": "queued", "cost": "unknown", "mike_approval": null, "history": []}
+  ],
+  "revision": {"2026-11-11": "round 2: shape fixture with placeholder identity, every state the NM file carries"}
+}

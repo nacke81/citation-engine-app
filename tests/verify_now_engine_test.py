@@ -19,7 +19,9 @@ os.environ.pop("CE_ACTIVITIES_WRITE", None)
 os.environ["CE_RUNS"] = tempfile.mkdtemp(prefix="ce-runs-")
 os.environ["CE_PORTAL_ENV"] = os.path.join(HERE, "no-such-portal.env")   # fail closed, never the prod portal
 sys.path.insert(0, os.path.join(ROOT, "job")); sys.path.insert(0, HERE)
-import transitions as T, portal as P, nm_transitions as NMT, nm_activities_backfill as BF, verify_allowlist as AL
+import transitions as T, portal as P, nm_activities_backfill as BF, verify_allowlist as AL
+NMT = T   # v3 slice 1: the NM build writer is the one transitions.py contract (nm_transitions.py is gone)
+PROOF = {"proof_url": "https://www.alignable.com/x", "proof_nap": "Birch Media | Testville, TN | (615) 555-0100", "proof_at": "2026-11-27", "proof_nap_match": True, "build_action": "new"}   # a live move needs complete Proof on every business
 import yt_obs as YO
 
 def _no_net(*a, **k): raise AssertionError("network call attempted")
@@ -68,7 +70,7 @@ def verrow(directory="alignable.com", vt="phone-call", state="requires_verificat
 # ---- A / B: the NM writer path
 def nm_live(portal, state="created-unlisted", rid="nm-create-alignable", d="alignable.com", **kw):
     p = nm_queue([nm_row(rid, d, state)])
-    return p, NMT.record_transition("NM", rid, "live", "https://www.alignable.com/x", "note", queue_path=p, today=DAY, portal=portal, **kw)
+    return p, NMT.record_transition("NM", rid, "live", "https://www.alignable.com/x", "note", queue_path=p, today=DAY, portal=portal, proof=PROOF, **kw)
 
 f = Fake([verrow()])
 p, r = nm_live(f)
@@ -102,8 +104,10 @@ check("A4 created-unlisted is not client news: no deliverables row", not f4.deli
 r4b = NMT.record_transition("NM", "nm-fix-a", "needs-human", None, "n", queue_path=p4, today=DAY, portal=f4)
 check("A4 needs-human is not client news", not f4.deliv)
 p5 = nm_queue([nm_row("nm-fix-b", "b.example", "queued")])
+os.environ["CE_ACTIVITIES_WRITE"] = "0"
 r5 = NMT.record_transition("NM", "nm-fix-b", "submitted", None, "n", queue_path=p5, today=DAY)
-check("A5 a bare call (no portal, no side_effects) touches no portal (tests and old callers)", r5["errors"] == [] and "activities_written" not in r5)
+os.environ.pop("CE_ACTIVITIES_WRITE")
+check("A5 a call with activities off and no portal touches no portal and writes no row", r5["errors"] == [] and r5["activities_written"] is False)
 
 # B2 live PATCH count
 f = Fake([verrow(directory="www.alignable.com")]); p, r = nm_live(f)
@@ -124,23 +128,6 @@ def cli(mod, argv):
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err): rc = mod.main(argv)
     return rc, out.getvalue(), err.getvalue()
 
-FailingPortal.mode = ("citation_verification",)
-p = nm_queue([nm_row("nm-create-alignable", "alignable.com", "created-unlisted")])
-rc, o, e = cli(NMT, ["--row", "nm-create-alignable", "--to", "live", "--evidence", "https://www.alignable.com/x", "--note", "n", "--queue", p])
-check("B3 nm_transitions CLI, live PATCH fails: non-zero exit, step named on stderr", rc != 0 and "FAILED STEP: verification live PATCH" in e, (rc, e))
-FailingPortal.mode = ("deliverables",)
-p = nm_queue([nm_row("nm-create-alignable", "alignable.com", "created-unlisted")])
-rc, o, e = cli(NMT, ["--row", "nm-create-alignable", "--to", "live", "--evidence", "https://www.alignable.com/x", "--note", "n", "--queue", p])
-check("B3 nm_transitions CLI, activities write fails: non-zero exit, step named", rc != 0 and "FAILED STEP: activities" in e, (rc, e))
-FailingPortal.mode = ()
-p = nm_queue([nm_row("nm-create-alignable", "alignable.com", "created-unlisted")])
-rc, o, e = cli(NMT, ["--row", "nm-create-alignable", "--to", "live", "--evidence", "https://www.alignable.com/x", "--note", "n", "--queue", p])
-check("B3 nm_transitions CLI, healthy portal: exit 0", rc == 0 and not e, (rc, e))
-p = nm_queue([nm_row("nm-create-alignable", "alignable.com", "created-unlisted")]); before = open(p, "rb").read()
-FailingPortal.mode = ("citation_verification", "deliverables")
-rc, o, e = cli(NMT, ["--row", "nm-create-alignable", "--to", "live", "--evidence", "https://www.alignable.com/x", "--note", "n", "--queue", p, "--dry-run"])
-check("B3 dry run: exit 0, no portal call, queue untouched", rc == 0 and not e and open(p, "rb").read() == before, (rc, e))
-FailingPortal.mode = ()
 
 # transitions.py CLI (the record_transition path): upsert and retype and live PATCH named
 for mode, step in ((("citation_verification?on_conflict",), "verification upsert"),):

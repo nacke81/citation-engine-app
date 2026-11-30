@@ -20,7 +20,7 @@ Sinks (all injectable so tests and the dry run make no network call):
             for the client's Your Turn page and the batch trigger. A later live transition marks that row live with verified_at.
             Email verifications never use this path.
 """
-import copy, datetime, json, os, re, sys, tempfile, time
+import copy, datetime, json, os, re, shutil, sys, tempfile, time
 from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +30,7 @@ import directories as D
 import walls as W
 import your_turn_gate as YT
 import verify_allowlist as AL
+import businesses as B
 
 
 def _resolve_vault_item(directory, items=None, tenant="SCC"):
@@ -47,19 +48,42 @@ def _resolve_vault_item(directory, items=None, tenant="SCC"):
 #   snapshot  the queue overlays a portal footprint_snapshot (SCC only: the NM queue has no portal snapshot)
 #   activities  client-voiced deliverables rows on submitted/pending-verify/live/rejected (SCC only)
 #   create_row  `--create-row` adds queue rows (NM; SCC rows come from job/buildrows.py)
-NM_QUEUE_NAME = "nm-fix-queue.json"
-TENANTS = {
-    "SCC": {"slug": "scc", "queue_name": None, "queue_default": lambda: Q.QUEUE_PATH, "row_prefix": None, "snapshot": True, "activities": True, "create_row": False},
-    "NM": {"slug": "na" + "cke-media", "queue_name": NM_QUEUE_NAME,
-           "queue_default": lambda: os.environ.get("CE_NM_QUEUE") or os.path.expandvars("%LOCALAPPDATA%/citation-engine/queue/" + NM_QUEUE_NAME),
-           "row_prefix": "nm-", "snapshot": False, "activities": True, "create_row": True},   # t_2211682c: NM results are client news too (was SCC only)
-}
+# v3 slice 1 (t_ee130758): the table is built from the business intake files (config/businesses/<code>.json, job/businesses.py), not written here.
+#   portal  the business has a portal client on the portal.py allow-list; extra_states  states beyond the shared matrix (NM: skipped); record_existing  --record-existing is open
+def _tenant_of_intake(rec):
+    q, code = rec.get("queue"), rec["code"]
+    return {"slug": B.slug_of(rec), "queue_name": q["file"] if q else None,
+            "queue_default": (lambda c=code: B.queue_path(c, Q.QUEUE_PATH)),
+            "row_prefix": q["row_prefix"] if q else None, "snapshot": bool(rec.get("snapshot")), "activities": bool(rec.get("activities")),
+            "create_row": bool(rec.get("create_row")), "portal": bool(rec.get("portal")), "extra_states": tuple(rec.get("extra_states") or ()),
+            "record_existing": bool(rec.get("record_existing")), "note_required": bool(rec.get("note_required"))}
+
+
+EXTRA_FROM = ("needs-human", "pending-verify", "queued")   # an extra state (skipped) is reachable only from these (t_5ddb67a4)
+
+
+TENANTS = {}
+
+
+def _sync_tenants():
+    """Add a tenant for every business in the registry that has none yet (a business added after import, e.g. a test intake directory). Never overwrites an entry."""
+    for code, rec in B.registry().items():
+        if code not in TENANTS: TENANTS[code] = _tenant_of_intake(rec)
+
+
+_sync_tenants()
 
 
 def tenant_of(client):
+    if client not in TENANTS: _sync_tenants()
     t = TENANTS.get(client)
     if not t: raise TransitionRefused("no tenant config for client %r (known: %s)" % (client, ", ".join(sorted(TENANTS))))
     return t
+
+
+def client_id_of(client):
+    """The portal client id of a business that has a portal client (portal.py allow-list); None for a business with none."""
+    return P.client_for(client) if tenant_of(client)["portal"] else None
 
 
 def check_tenant_lock(client, row_id, path):
@@ -459,7 +483,7 @@ def post_existing_activity(client, row_id, *, queue_path=None, portal=None, acti
     if not tenant["activities"]: raise TransitionRefused("%s has no client activity feed" % client)
     q = _read(queue_path or tenant["queue_default"]())
     row = _find(q, row_id)
-    rec = build_existing_activity(P.client_for(client), row) if row else None
+    rec = build_existing_activity(client_id_of(client), row) if row else None
     out = {"row_id": row_id, "activity_record": rec, "activities_written": False, "errors": []}
     if rec is None:
         out["skipped"] = "row missing, not live, not build_action existing, or NAP match not true: nothing posted"; return out
@@ -563,7 +587,7 @@ def record_transition(client, row_id, new_state, evidence_url=None, note=None, *
     CE_DIRECTORIES_WRITE=0 turns the sink off)."""
     real_sink = portal is None and verification is None   # t_f31e2490: only a run on the real Portal writes the machine-wide allowlist file; an injected fake (tests) needs allowlist_path
     tenant = tenant_of(client)
-    client_id = P.client_for(client)
+    client_id = client_id_of(client)   # None for a business with no portal client (v3 slice 1: a data row needs no portal id)
     path = queue_path or tenant["queue_default"]()
     tenant = _tenant_lock(client, row_id, path)
     day = today or datetime.date.today().isoformat()
@@ -573,7 +597,17 @@ def record_transition(client, row_id, new_state, evidence_url=None, note=None, *
     old = row["state"]
     if W.is_stopped(row) and new_state != "needs-human":
         raise TransitionRefused("row %s is STOPPED by the hard-block cap; only Mike's --reset-wall (job/walls.py) clears it" % row_id)
-    check_transition(old, new_state, note, reason, refresh_url)
+    if tenant["note_required"] and not (note or "").strip():
+        raise TransitionRefused("a history note is required for %s rows" % client)
+    extra_state = new_state in tenant["extra_states"]   # skipped (NM): terminal, queue-only, from needs-human / pending-verify / queued
+    if extra_state:
+        if old not in EXTRA_FROM: raise TransitionRefused("transition %s -> %s is not allowed (from %s only)" % (old, new_state, ", ".join(EXTRA_FROM)))
+        if reason or refresh_url or recheck_due or verify_type or proof is not None or park_reason or backoff is not None or reason_code is not None:
+            raise TransitionRefused("%s takes only a note and an optional evidence URL (no reason, refresh-url, recheck date, verify type, proof, park reason, backoff or reason code)" % new_state)
+    else:
+        check_transition(old, new_state, note, reason, refresh_url)
+    if verify_type and not tenant["portal"]:
+        raise TransitionRefused("%s has no portal client: no Your turn row can be written for it" % client)
     if new_state == "live" and not refresh_url:   # t_d660babc: the ONE live writer fails closed: no live without complete Proof
         proof = check_proof(proof)
     elif proof is not None:
@@ -639,22 +673,22 @@ def record_transition(client, row_id, new_state, evidence_url=None, note=None, *
 
     out = {"dry_run": bool(dry_run), "row_id": row_id, "from": old, "to": new_state, "history_entry": entry, "reason_code": reason_code, "errors": []}
     same_state = old == new_state  # note refresh: no client news, no Activities row
-    rec = build_activity_record(client_id, new_row, new_state, evidence_url, day, hold=activities_hold_flag) if tenant["activities"] and new_state in ACTIVITY_STATES and not same_state else None
+    rec = build_activity_record(client_id, new_row, new_state, evidence_url, day, hold=activities_hold_flag) if is_client_news(tenant, old, new_state) else None
     out["activity_record"] = rec
     out["activities_written"] = False
-    use_act = tenant["activities"] and activities_enabled(activities_flag) and new_state in ACTIVITY_STATES and not same_state
+    use_act = activities_enabled(activities_flag) and is_client_news(tenant, old, new_state)   # one place says what is client news (t_2211682c)
     out["activities_flag_on"] = use_act
     ver_rec = build_verification_record(client_id, row["directory"], verify_type, day, verify_deadline_days, steps=steps, directory_url=directory_url) if verify_type else None
     out["verification_record"] = ver_rec
     out["tenant"] = {"client": client, "slug": tenant["slug"], "client_id": client_id}
-    if ver_rec: assert ver_rec["client_id"] == client_id == P.client_for(client)   # the portal row can only carry THIS tenant's id
+    if ver_rec: assert ver_rec["client_id"] == client_id == client_id_of(client)   # the portal row can only carry THIS tenant's id
     out["verification_written"] = False
     out["mobile_only_rewrite"] = mobile_only
     out["allowlist"] = None
     ver_patch_path = "citation_verification?client_id=eq.%s&directory=eq.%s&state=eq.requires_verification" % (client_id, row["directory"])
 
     if dry_run:
-        pp = portal_payload_for(None, new_row, day)
+        pp = portal_payload_for(None, new_row, day) if tenant["snapshot"] else {"directories": None}   # only a snapshot tenant has a portal payload (an extra state has none)
         out["queue_row_after"] = {k: new_row[k] for k in ("id", "directory", "state", "evidence_url", "history") if k in new_row}
         out["portal_request"] = ({"method": "POST", "path": "footprint_snapshot?on_conflict=client_id,source,captured_day",
                                   "row": {"client_id": client_id, "source": P.SOURCE, "captured_day": day,
@@ -669,6 +703,7 @@ def record_transition(client, row_id, new_state, evidence_url=None, note=None, *
                 [dict(zip(("method", "path", "body"), ("PATCH",) + retype_request(client_id, row["directory"], verify_type)))] if verify_type in AL.AUTO_TYPES else [])) if ver_rec else
             {"method": "PATCH", "path": ver_patch_path, "body": {"state": "live", "verified_at": "<now>"}} if new_state == "live"
             else "skipped: no verification step")
+        out["backup"] = None   # a dry run writes no backup (the NM writer reported it too)
         out["allowlist_request"] = ({"directory": row["directory"], "channel": verify_type, "tenant": client, "vault_item": vault_item or "<resolved from the vault at write time; no guess>"}
                                     if verify_type in AL.AUTO_TYPES else "skipped: not a phone/SMS park")
         return out
@@ -679,11 +714,10 @@ def record_transition(client, row_id, new_state, evidence_url=None, note=None, *
         for i, r in enumerate(rows):
             if r.get("id") == row_id: rows[i] = new_row
     out["proof_mirrored"] = mirror_proof_quiet(q, directories, client)   # t_78dc54b5: fill live rows whose DB Proof is complete but whose queue row has none
-    if tenant["queue_name"]:   # NM: a per-write backup this call creates (t_13adf93c; shared with nm_transitions), never an earlier one
-        import nm_transitions as NMT
-        out["backup"] = NMT.backup_before_write(path, day)
+    if tenant["queue_name"]:   # a business with its own queue file: a per-write backup this call creates (t_13adf93c), never an earlier one
+        out["backup"] = backup_before_write(path, day)
     _write_atomic(path, q)
-    if tenant["queue_name"]: NMT.prune_backups(path, keep_path=out["backup"])
+    if tenant["queue_name"]: prune_backups(path, keep_path=out["backup"])
     out["queue_written"] = path
 
     # 2 portal snapshot (SCC only; the NM queue has none)
@@ -710,8 +744,8 @@ def record_transition(client, row_id, new_state, evidence_url=None, note=None, *
         except Exception as e:
             out["errors"].append("activities: %s" % e)
 
-    # 3b verification queue (phone/sms/postcard). Never blocks the queue write above.
-    if ver_rec or new_state == "live":
+    # 3b verification queue (phone/sms/postcard). Never blocks the queue write above. A business with no portal client has no Your turn row.
+    if tenant["portal"] and (ver_rec or new_state == "live"):
         step = "connect"   # t_2211682c: every failure names the step that failed (the CLI prints it and exits non-zero)
         try:
             ver = verification or portal or P.Portal(*P.load_portal_env())
@@ -748,7 +782,7 @@ def record_transition(client, row_id, new_state, evidence_url=None, note=None, *
 
     # 4 Directory database (ce_directory_status + needs-human blocker on ce_directories). Never blocks the queue write above.
     out["directories_written"] = False
-    if directories is not None or D.enabled():
+    if (directories is not None or D.enabled()) and not extra_state:   # an extra state (skipped) is queue-only: the status table has no such queue_state
         try:
             out["directories"] = D.sync_transition(client, new_row, new_state, note, day, kind=kind, db=directories, proof=proof, reason_code=reason_code, old_state=old)
             out["directories_written"] = True
@@ -763,31 +797,52 @@ def is_client_news(tenant, old_state, new_state):
     return bool(tenant["activities"] and new_state in ACTIVITY_STATES and (old_state is None or old_state != new_state))
 
 
-def queue_move_effects(client, row, new_state, evidence_url, day, *, portal=None, activities=None, verification=None, activities_flag=None, old_state=None):
-    """t_2211682c: the portal half of a queue move made by a writer that has no portal step of its own (job/nm_transitions.py, the NM build/live writer).
-    t_d038172d moved nm-create-alignable to live through that writer: no Activities row, and citation_verification a25e00ff stayed requires_verification,
-    with exit 0 and no error. Same rules as record_transition: client news on submitted/pending-verify/live/rejected (CE_ACTIVITIES_WRITE), the Your turn row
-    closed on live. -> {"activity_record", "activities_written", "verification_closed", "errors"}; each error names its step. Nothing here undoes the queue write."""
-    tenant, client_id = tenant_of(client), P.client_for(client)
-    out = {"activity_record": None, "activities_written": False, "verification_closed": None, "errors": []}
-    news = is_client_news(tenant, old_state, new_state)
-    if news: out["activity_record"] = build_activity_record(client_id, row, new_state, evidence_url, day)
-    if news and activities_enabled(activities_flag):
+def backup_before_write(path, day):
+    """Per-write pre-write backup (t_9cc92bf1; moved here from the retired nm_transitions in v3 slice 1). Copies the queue as it is RIGHT NOW to
+    `<path>.bak-nm-<YYYYMMDD-HHMMSS>[-n]`, created exclusively so an earlier backup is never reused or clobbered, and returns that path (always a file this call created).
+    The daily `<path>.bak-nm-<day>` (other tools and tests look for it) is still kept: created if absent, never reported."""
+    daily = "%s.bak-nm-%s" % (path, day)
+    if not os.path.exists(daily):
+        shutil.copyfile(path, daily)
+    with open(path, "rb") as f:
+        data = f.read()
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    n = 0
+    while True:
+        backup = "%s.bak-nm-%s%s" % (path, stamp, "" if n == 0 else "-%d" % n)
         try:
-            act = activities or portal or P.Portal(*P.load_portal_env())
-            P.write_deliverables(act, [out["activity_record"]], now=out["activity_record"]["approved_at"])
-            out["activities_written"] = True
-        except Exception as e:
-            out["errors"].append("activities: %s" % e)
-    if new_state == "live":
-        step = "connect"
-        try:
-            ver = verification or portal or P.Portal(*P.load_portal_env())
-            step = "live PATCH"
-            out["verification_closed"] = close_verification_on_live(ver, client_id, row["directory"])
-        except Exception as e:
-            out["errors"].append("verification %s: %s" % (step, e))
-    return out
+            fh = open(backup, "xb")
+        except FileExistsError:
+            n += 1
+            continue
+        with fh:
+            fh.write(data)
+        return backup
+
+
+NM_BACKUP_KEEP = 50   # t_13adf93c: per-write backups kept per queue file
+
+
+def prune_backups(path, keep_path=None, keep=None):
+    """Call AFTER a successful atomic write. Keeps the newest NM_BACKUP_KEEP per-write backups of `path` and deletes older ones.
+    Only names matching exactly `<queue>.bak-nm-YYYYMMDD-HHMMSS[-n]` are candidates: never the daily `.bak-nm-<day>`, a `.bak-t_*` card
+    backup or any other file. Never deletes `keep_path` (the backup this call reported). Any error goes to stderr and never fails the write."""
+    keep = NM_BACKUP_KEEP if keep is None else keep
+    try:
+        d, base = os.path.split(path)
+        pat = re.compile(r"^" + re.escape(base) + r"\.bak-nm-(\d{8})-(\d{6})(?:-(\d+))?$")
+        found = []
+        for name in os.listdir(d or "."):
+            m = pat.match(name)
+            if m: found.append(((m.group(1), m.group(2), int(m.group(3) or 0)), os.path.join(d, name)))
+        found.sort()
+        victims = found[:-keep] if keep > 0 else found
+        for _k, f in victims:
+            if keep_path and os.path.abspath(f) == os.path.abspath(keep_path): continue
+            try: os.remove(f)
+            except OSError as e: print("backup prune: could not remove %s: %s" % (f, e), file=sys.stderr)
+    except Exception as e:
+        print("backup prune failed (write kept): %s" % e, file=sys.stderr)
 
 
 def create_row(client, domain, kind, *, queue_path=None, today=None, dry_run=False, note=None, directories=None):
@@ -821,11 +876,10 @@ def create_row(client, domain, kind, *, queue_path=None, today=None, dry_run=Fal
             row["cost"] = D.catalog_cost(directories or D.DirDB(), domain)   # t_c2310ea2: the Catalog's word, `unknown` when it has none
         except Exception as e: raise TransitionRefused("%s is not in ce_directories and could not be added (%s: %s); nothing written" % (domain, type(e).__name__, e))
     if dry_run: return out
-    import nm_transitions as NMT   # t_13adf93c: shared per-write backup, reported only when this call created it
-    out["backup"] = NMT.backup_before_write(path, day)
+    out["backup"] = backup_before_write(path, day)
     q.setdefault("fix_queue", []).append(row)
     _write_atomic(path, q)
-    NMT.prune_backups(path, keep_path=out["backup"])
+    prune_backups(path, keep_path=out["backup"])
     return out
 
 
@@ -841,7 +895,7 @@ def record_existing(client, domain, *, proof_url=None, proof_nap=None, proof_at=
     SCC only. Refused: another client, a bad domain, ANY row for the directory (queue file, any list; or a ce_directory_status row with a queue_state),
     a proof_url off the domain, an incomplete proof, proof_nap_match not True. Status first (same writer as every live move), then backup + atomic queue write.
     dry_run: no network, no write; returns the row and the status body."""
-    if client != "SCC": raise TransitionRefused("--record-existing is for SCC only (got %r)" % (client,))
+    if not tenant_of(client)["record_existing"]: raise TransitionRefused("--record-existing is not open for %s (got %r)" % (client, client))
     domain = str(domain or "").strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9\-]*(\.[a-z0-9][a-z0-9\-]*)+", domain): raise TransitionRefused("domain %r is not a bare domain like example.com" % (domain,))
     proof = check_proof(dict(proof_url=proof_url, proof_nap=proof_nap, proof_at=proof_at, proof_nap_match=proof_nap_match, build_action="existing"))
@@ -849,7 +903,7 @@ def record_existing(client, domain, *, proof_url=None, proof_nap=None, proof_at=
     t = tenant_of(client)
     path = queue_path or t["queue_default"]()
     day = today or datetime.date.today().isoformat()
-    rid = "scc-existing-%s" % domain.replace(".", "-")
+    rid = "%s-existing-%s" % (client.lower(), domain.replace(".", "-"))
     _tenant_lock(client, rid, path)
     q = _read(path)
     Q.parse_rows(q)
@@ -864,24 +918,23 @@ def record_existing(client, domain, *, proof_url=None, proof_nap=None, proof_at=
            "history": [{"at": day, "from": None, "to": "live", "evidence_url": proof["proof_url"], "note": note}]}
     out = {"dry_run": bool(dry_run), "client": client, "queue": path, "row": row, "backup": None, "directories_written": False}
     if dry_run:
-        out["status_body"] = dict({"owner": getattr(db, "owner", None) or "<owner>", "biz": "SCC", "directory": domain, "updated_at": day + "T00:00:00Z"},
+        out["status_body"] = dict({"owner": getattr(db, "owner", None) or "<owner>", "biz": client, "directory": domain, "updated_at": day + "T00:00:00Z"},
                                   queue_state="live", queue_row_id=rid, queue_kind="fix", queue_note=None, queue_state_at=day, **proof)
         out["status_request"] = "POST ce_directory_status?on_conflict=owner,biz,directory (resolution=merge-duplicates)"
-        rec = build_existing_activity(P.client_for(client), row)   # t_d9ed56f5: the client row the real path would post
+        rec = build_existing_activity(client_id_of(client), row)   # t_d9ed56f5: the client row the real path would post
         out["activity_record"] = rec
         out["activities_request"] = P.deliverables_request([rec]) if rec and activities_enabled() else "skipped: no confirmable row or %s=0" % FLAG
         return out
     db = db or (D.DirDB() if D.enabled() else None)
     if db is not None:
-        cur = db.call("GET", "ce_directory_status?biz=eq.SCC&owner=eq.%s&directory=eq.%s&select=directory,queue_state" % (D._owner(db), domain), None, "return=representation") or []
+        cur = db.call("GET", "ce_directory_status?biz=eq.%s&owner=eq.%s&directory=eq.%s&select=directory,queue_state" % (client, D._owner(db), domain), None, "return=representation") or []
         if any(r.get("queue_state") for r in cur): raise TransitionRefused("%s already has a ce_directory_status queue row; use --proof-live (job/recheck.py), not --record-existing" % domain)
-        D.sync_transition("SCC", row, "live", note, day, kind="fix", db=db, proof=proof)   # status first: a failed write leaves the queue unchanged
+        D.sync_transition(client, row, "live", note, day, kind="fix", db=db, proof=proof)   # status first: a failed write leaves the queue unchanged
         out["directories_written"] = True
-    import nm_transitions as NMT   # shared per-write backup
-    out["backup"] = NMT.backup_before_write(path, day)
+    out["backup"] = backup_before_write(path, day)
     q.setdefault("fix_queue", []).append(row)
     _write_atomic(path, q)
-    NMT.prune_backups(path, keep_path=out["backup"])
+    prune_backups(path, keep_path=out["backup"])
     out["activities_written"], out["errors"] = False, []   # t_d9ed56f5: client activity AFTER the queue is safe; a failure here never undoes the status or queue write
     if activities_enabled():
         res = post_existing_activity(client, rid, queue_path=path, portal=portal, activities=activities)

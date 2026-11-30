@@ -12,7 +12,7 @@ import json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLI = os.path.join(HERE, "metrics_cli.mjs")
-BIZS = ("SCC", "NM")
+BIZS = tuple(__import__("businesses").codes())   # v3 slice 1: the business registry
 KEYS = ("found", "notFound", "correct", "withErrors", "couldntCheck", "checked", "toBuild", "waiting", "needsPerson", "newLive", "claimed", "fixed")
 TABLE = "ce_weekly_metrics"
 

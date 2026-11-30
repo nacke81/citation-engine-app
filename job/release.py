@@ -13,10 +13,11 @@ import argparse, datetime, json, os, shutil, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import buildqueue as Q
+import businesses as B
 import transitions as T
 
-NM_QUEUE_NAME = "nm-fix-queue.json"
-DEFAULT_NM_QUEUE = os.environ.get("CE_NM_QUEUE") or os.path.expandvars("%LOCALAPPDATA%/citation-engine/queue/" + NM_QUEUE_NAME)
+RELEASE_CLIENT = "NM"   # the default business of the CLI; any business whose intake file says nate_release works (--client)
+DEFAULT_NM_QUEUE = B.queue_path(RELEASE_CLIENT, None)
 
 
 class ReleaseRefused(Exception):
@@ -25,8 +26,6 @@ class ReleaseRefused(Exception):
 
 def release(path, ids, card, now=None, write=True):
     """-> {"released": [ids stamped], "unchanged": [ids already stamped by this card], "backup": path|None}. Raises ReleaseRefused before any write."""
-    if os.path.basename(path) != NM_QUEUE_NAME:
-        raise ReleaseRefused("release only works on %s, got %s" % (NM_QUEUE_NAME, os.path.basename(path)))
     if not (isinstance(card, str) and card.startswith("t_") and len(card) > 2 and card.replace("_", "").isalnum()):
         raise ReleaseRefused("--card must be a Kanban card id like t_76ce8d3c, got %r" % (card,))
     ids = list(dict.fromkeys(ids or []))
@@ -35,10 +34,14 @@ def release(path, ids, card, now=None, write=True):
     q = T._read(path)
     rows = {r.get("id"): r for r in Q.all_rows(q)}
     for rid in ids:
-        if not Q.is_nm_row({"id": rid}):
-            raise ReleaseRefused("%s is not an NM row (ids start %s)" % (rid, Q.NM_ROW_PREFIX))
+        biz = Q.biz_of({"id": rid})
+        if not B.flag(biz, "nate_release") or not (B.get(biz).get("queue") or {}).get("file"):   # data: the business's intake file says Nate's release counts and names its queue file
+            raise ReleaseRefused("%s is not a row of a business with a Nate release (its intake file must say nate_release and name a queue file)" % rid)
+        qfile = B.get(biz)["queue"]["file"]
+        if os.path.basename(path) != qfile:
+            raise ReleaseRefused("release for %s works only on %s, got %s" % (biz, qfile, os.path.basename(path)))
         if rid not in rows:
-            raise ReleaseRefused("no such row %s in %s" % (rid, NM_QUEUE_NAME))
+            raise ReleaseRefused("no such row %s in %s" % (rid, qfile))
         old = rows[rid].get("approval")
         if isinstance(old, dict) and old.get("card") not in (None, card):
             raise ReleaseRefused("row %s is already released by %s; not overwritten" % (rid, old.get("card")))

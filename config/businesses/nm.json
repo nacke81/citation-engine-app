@@ -1,0 +1,16 @@
+{
+  "code": "NM",
+  "name_from": "identity.json",
+  "category": "marketing agency",
+  "intake_owner": "nate",
+  "nap_from": "identity.json",
+  "queue": {"file": "nm-fix-queue.json", "env": "CE_NM_QUEUE", "row_prefix": "nm-"},
+  "portal": true,
+  "snapshot": false,
+  "activities": true,
+  "create_row": true,
+  "nate_release": true,
+  "record_existing": false,
+  "note_required": true,
+  "extra_states": ["skipped"]
+}

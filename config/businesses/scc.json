@@ -1,0 +1,15 @@
+{
+  "code": "SCC",
+  "name_from": "identity.json",
+  "category": "senior care consulting",
+  "intake_owner": "mike",
+  "nap_from": "identity.json",
+  "default": true,
+  "queue": null,
+  "portal": true,
+  "snapshot": true,
+  "activities": true,
+  "create_row": false,
+  "nate_release": false,
+  "record_existing": true
+}

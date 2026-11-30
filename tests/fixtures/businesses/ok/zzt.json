@@ -1,0 +1,17 @@
+{
+  "code": "ZZT",
+  "name": "Pinewick Test Bakery",
+  "category": "bakery",
+  "intake_owner": "nate",
+  "nap": {
+    "name": "Pinewick Test Bakery",
+    "street": "41 Nowhere Row",
+    "city": "Testville",
+    "st": "TN",
+    "zip": "39998",
+    "phones": ["(615) 555-0142"]
+  },
+  "queue": {"file": "zzt-fix-queue.json", "env": "CE_ZZT_QUEUE", "row_prefix": "zzt-"},
+  "create_row": true,
+  "nate_release": true
+}

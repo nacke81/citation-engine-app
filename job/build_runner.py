@@ -358,7 +358,7 @@ def record_live(row, site, record=None, captured=None):
     if days:   # t_6b1e01ff: an edit spec (foursquare) leaves the row's state alone and sets the day recheck may read it again
         import datetime, transitions
         due = (datetime.date.today() + datetime.timedelta(days=int(days))).isoformat()
-        try: out = (record or transitions.record_transition)("SCC", row["id"], row["state"], None, "edit sent via %s spec; recheck due %s" % (site.name, due), recheck_due=due)
+        try: out = (record or transitions.record_transition)(Q.biz_of(row), row["id"], row["state"], None, "edit sent via %s spec; recheck due %s" % (site.name, due), recheck_due=due)
         except Exception as e: return "NOT recorded (recheck_due failed: %s). Set it with transitions.py." % PK.redact(str(e))[:120]
         return "recheck due %s set on %s (state stays %s)" % (due, row["id"], row["state"])
     if to == "none":
@@ -368,9 +368,9 @@ def record_live(row, site, record=None, captured=None):
         res = Q.submit_row(row, lambda item: {"checked": "vault_fill used it in this run"}, record=record, live=True, to=to,
                          captured_url=(captured or {}).get("listing_url"), captured_id=(captured or {}).get("listing_id"))
     except Q.SubmitRefused as e:
-        return "NOT recorded (submit_row refused: %s). Record it with %s." % (e, "job/nm_transitions.py --row %s --to %s --note ..." % (row["id"], to) if Q.is_nm_row(row) else "transitions.py")
+        return "NOT recorded (submit_row refused: %s). Record it with %s." % (e, "job/transitions.py --client %s --row %s --to %s --note ..." % (Q.biz_of(row), row["id"], to))
     except Exception as e:
-        return "NOT recorded (recording failed: %s). Record it with %s." % (PK.redact(str(e))[:120], "job/nm_transitions.py --row %s --to %s --note ..." % (row["id"], to) if Q.is_nm_row(row) else "transitions.py")
+        return "NOT recorded (recording failed: %s). Record it with %s." % (PK.redact(str(e))[:120], "job/transitions.py --client %s --row %s --to %s --note ..." % (Q.biz_of(row), row["id"], to))
     errs = (res.get("recorded") or {}).get("errors") if isinstance(res.get("recorded"), dict) else None
     if errs: return "recorded in the queue: %s -> %s, but the portal step FAILED: %s. Tell Nate (the Activities row can be re-posted with job/nm_activities_backfill.py --write)." % (res["id"], to, PK.redact("; ".join(map(str, errs)))[:200])   # t_2211682c: fail loud
     return "recorded: %s -> %s (%s)" % (res["id"], to, str(res.get("recorded"))[:120])
