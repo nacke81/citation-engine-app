@@ -403,7 +403,8 @@ def _kind_of(q, row_id):
     for _key, kind, rows in _row_lists(q):
         for r in rows:
             if r.get("id") == row_id:
-                return r["kind"] if r.get("kind") in ("fix", "create") else kind   # t_c2310ea2: the row's own kind beats the list it sits in (NM create rows sit in fix_queue)
+                if r.get("kind") in ("fix", "create"): return r["kind"]   # t_c2310ea2: the row's own kind beats the list it sits in (create rows can sit in fix_queue)
+                return "create" if r.get("build_action") == "create" else kind   # a row with no kind that says build_action create (older rows, backfilled)
     return "fix"
 
 

@@ -7,13 +7,18 @@ Reads the Catalog (GET only). No Directory traffic, no portal call, no ledger wr
 
 Usage: python job/relabel_cost.py --queue PATH [--write] [--card t_c2310ea2]
 """
-import argparse, copy, json, os, shutil, sys, tempfile
+import argparse, copy, json, os, re, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import buildqueue as Q  # noqa: E402
 
 BUILT = ("live", "submitted", "created-unlisted", "pending-verify")
+
+
+def is_create(r):
+    """A create row: kind create, or (older rows with no kind) an id of the form [prefix-]create-<label> as create_row writes it. No business in the rule."""
+    return r.get("kind") == "create" or (r.get("kind") is None and re.search(r"(^|-)create-", str(r.get("id") or "")) is not None)
 
 
 def _rows(q):
@@ -33,7 +38,7 @@ def relabel(queue, catalog):
         elif r.get("cost") != want:
             changes.append({"id": r.get("id"), "directory": r.get("directory"), "state": r.get("state"), "field": "cost", "old": r.get("cost"), "new": want})
             r["cost"] = want
-        if r.get("kind") == "create" and "build_action" not in r and any(r is x for x in (q.get("fix_queue") or [])):   # a create row sitting in fix_queue: the list says fix, the row must say create
+        if is_create(r) and "build_action" not in r and any(r is x for x in (q.get("fix_queue") or [])):   # a create row sitting in fix_queue: the list says fix, the row must say create
             changes.append({"id": r.get("id"), "directory": r.get("directory"), "state": r.get("state"), "field": "build_action", "old": None, "new": "create"})
             r["build_action"] = "create"
     return q, changes, kept

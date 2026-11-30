@@ -65,7 +65,9 @@ Q0 = {"business": "T", "canonical": CANON, "fix_queue": [
         {"id": "c-sub", "directory": "p.com", "state": "submitted", "cost": "free", "kind": "fix"},
         {"id": "d-hum", "directory": "p.com", "state": "needs-human", "cost": "free (decline ads)", "kind": "fix"},
         {"id": "e-ok", "directory": "f.com", "state": "queued", "cost": "free", "kind": "fix"},
-        {"id": "f-gone", "directory": "nowhere.com", "state": "queued", "cost": "free", "kind": "fix"}],
+        {"id": "f-gone", "directory": "nowhere.com", "state": "queued", "cost": "free", "kind": "fix"},
+        {"id": "x-create-old", "directory": "f.com", "state": "live", "cost": "free"},
+        {"id": "x-fix-old", "directory": "f.com", "state": "live", "cost": "free"}],
       "create_queue": {"rows": [{"id": "g-cq", "directory": "u.com", "state": "queued", "cost": "free", "kind": "create"}]}}
 CAT = {"u.com": "unknown", "p.com": "paid", "f.com": "Free"}
 new, ch, kept = R.relabel(Q0, CAT)
@@ -78,6 +80,8 @@ check("C4 kept-built list names the live rows whose label differs from the Catal
 check("C4 only cost and build_action change; states, ids and row counts equal", all(a["state"] == b["state"] and a["id"] == b["id"] for a, b in zip(R._rows(new), R._rows(Q0))) and len(R._rows(new)) == len(R._rows(Q0)))
 check("C4 build_action create stamped on a create row in fix_queue only (not on the create_queue row, not on fix rows)",
       byid["a-queued"].get("build_action") == "create" and "build_action" not in byid["g-cq"] and "build_action" not in byid["b-live"])
+check("C4 an older create row with no kind (id ...-create-...) is stamped build_action create; an older fix row is not; neither changes cost",
+      byid["x-create-old"].get("build_action") == "create" and "build_action" not in byid["x-fix-old"] and byid["x-create-old"]["cost"] == "free")
 check("C4 input not mutated; second run changes nothing", Q0["fix_queue"][0]["cost"] == "free" and R.relabel(new, CAT)[1] == [])
 qp = os.path.join(TMP, "nm-fix-queue.json")
 open(qp, "w", encoding="utf-8", newline="").write(json.dumps(Q0, indent=2).replace("\n", "\r\n") + "\r\n")
@@ -94,6 +98,8 @@ check("C4 existing backup is never overwritten", again)
 qc = {"fix_queue": [{"id": "nm-create-x", "kind": "create", "directory": "x.com", "state": "live"}, {"id": "nm-fix-y", "kind": "fix", "directory": "y.com", "state": "live"}, {"id": "legacy", "directory": "z.com", "state": "live"}],
       "create_rows": [{"id": "c1", "directory": "c.com", "state": "live"}]}
 check("C5 _kind_of: a create row in fix_queue is create, a fix row is fix, a row without kind follows its list", [T._kind_of(qc, i) for i in ("nm-create-x", "nm-fix-y", "legacy", "c1", "nope")] == ["create", "fix", "fix", "create", "fix"])
+qc["fix_queue"].append({"id": "nm-create-old", "directory": "o.com", "state": "live", "build_action": "create"})
+check("C5 _kind_of: a row with no kind but build_action create (backfilled older row) is create", T._kind_of(qc, "nm-create-old") == "create")
 import proof as PR
 check("C5 proof build_action for a create row in fix_queue is new (the create path), not fix", PR.build_action(T._kind_of(qc, "nm-create-x"), qc["fix_queue"][0], None) == "new")
 class FakeDB:
