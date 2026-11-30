@@ -15,3 +15,6 @@ c. `config/playbooks/alignable.com.verify.json` replaced with prod v10 (read-onl
 
 ## Not
 No Directory traffic, no SMS/code request, no prod playbook write (read only), no client contact.
+
+## Round 2 (review changes requested)
+(b) fix: add read-only `verify_step.py probe --name session` (0 signed in only; 7 signed out; 8 unreadable; CAPTCHA closes as in preflight). SIGN_IN_STEP step 1 runs the probe; vault fill on non-zero. Tests: verify_evidence 13a-f, playbook 12b (SCC + NM cylex prompts, mutation). (a) and (c) unchanged.

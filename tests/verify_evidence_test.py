@@ -249,5 +249,21 @@ check("10g the sign-in step tells the agent: CAPTCHA or sign-in that will not co
       "--reason captcha" in pr_si and "--reason session_signed_out" in pr_si and "NEVER solve or retry" in pr_si and "fail --request-id %s" % F.RID in pr_si)
 check("10h the Thumbtack v4 session step names the fail reasons and no longer says only 'report needs-human'", "fail --reason captcha" in sv[1]["text"] and "STOP and report needs-human" not in sv[1]["text"])
 
+# ---- 13 t_c64b8525: `probe --name session` is read-only: exit 0 ONLY when signed in; signed out / unreadable leave the request open ----------------
+def callsfail(p): return [c for c in p.calls if "finish" in str(c[1]) or "fail" in str(c[1])]
+fresh(); use(SIGNED_OUT); p = mk(); r, _t = quiet(ST.step_probe, F.RID, "session", p)
+check("13a signed-out page: probe exits non-zero (7), request still starting, no fail post, no stamp", r == ST.SIGNED_OUT_PROBE == 7 and p.requests[F.RID]["status"] == "starting" and not callsfail(p) and not stage().get("signed_in_at") and not rows(), (r, p.requests[F.RID], rows()))
+check("13a2 the same page through `stage --name signed_in` still closes the request (the control the probe replaces)", (lambda q: (quiet(ST.step_stage, F.RID, "signed_in", q, F.NOW, B.VerifyRpc(q)), q.requests[F.RID]["status"])[1])(mk()) == "failed")
+fresh(); use(SIGNED_IN); p = mk(); r, _t = quiet(ST.step_probe, F.RID, "session", p)
+check("13b signed-in page: probe exits 0, nothing closed, nothing stamped", r == 0 and p.requests[F.RID]["status"] == "starting" and not callsfail(p) and not stage().get("signed_in_at"), (r, stage()))
+fresh(); use(None); p = mk(); r, _t = quiet(ST.step_probe, F.RID, "session", p)
+check("13c unreadable page: probe is NOT 0 (8), request still starting, nothing stamped", r == ST.UNREADABLE_PROBE == 8 and r != 0 and p.requests[F.RID]["status"] == "starting" and not stage().get("signed_in_at"), r)
+fresh(); use(CAPTCHA); p = mk(); r, _t = quiet(ST.step_probe, F.RID, "session", p)
+check("13d CAPTCHA: the probe closes the request failed/captcha like the pre-flight, exit 5", r == ST.REFUSED and p.requests[F.RID]["status"] == "failed" and rows()[-1]["outcome"] == "failed:captcha", (r, rows()))
+fresh(); use(SIGNED_IN); p = mk(status="code_sent"); r, _t = quiet(ST.step_probe, F.RID, "session", p)
+check("13e a request that is not `starting` is refused; a bad probe name is a bad-arguments exit", r == ST.REFUSED and quiet(ST.step_probe, F.RID, "other", mk())[0] == ST.BAD_ARGS)
+fresh(); use(SIGNED_OUT); p = mk(); mr, _t = quiet(ST.main, ["probe", "--request-id", F.RID, "--name", "session"], portal=p)
+check("13f main routes `probe` to the read-only check: signed out -> 7, request open", mr == 7 and p.requests[F.RID]["status"] == "starting", mr)
+
 print("\n%d/%d passed" % (sum(ok), len(ok)))
 sys.exit(0 if all(ok) else 1)

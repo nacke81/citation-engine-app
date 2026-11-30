@@ -425,17 +425,26 @@ check("12 no-playbook prompt keeps the generic one-send steps (no marked step to
 A_TEN_SCC = ("SCC", "Se" + "nior Care Consulting", "SCC - alignable.com", "https://www.alignable.com/")
 def scc_prompt(): return S.build_prompt(F.RID, F.request(channel="sms", client=F.SCC), F.verification(client=F.SCC, directory="alignable.com"), A_ENTRY, A_TEN_SCC, MASK, VALUES["login_email"], playbook=dict(live, version=10, steps=PB.render(live, V2)))
 def step1_of(pr): return "1. " + pr.split("Steps:\n", 1)[1].split("\n1. ", 1)[1].split("\n2. ", 1)[0]
-p_scc = scc_prompt(); sig = "%s stage --request-id %s --name signed_in" % (S.helper_command(), F.RID); step1 = step1_of(p_scc)
-check("12b SCC Alignable prompt: step 1 opens with `stage --name signed_in` and says SKIP the vault fill on exit 0", step1.startswith("1. Check the session first") and sig in step1 and "exits 0" in step1 and "SKIP the vault fill" in step1, step1[:300])
+p_scc = scc_prompt(); sig = "%s probe --request-id %s --name session" % (S.helper_command(), F.RID); stg = "stage --request-id %s --name signed_in" % F.RID; step1 = step1_of(p_scc)
+check("12b SCC Alignable prompt: step 1 opens with the read-only `probe --name session` (not `stage --name signed_in`) and says SKIP the vault fill on exit 0", step1.startswith("1. Check the session first") and sig in step1 and "exits 0" in step1 and "SKIP the vault fill" in step1 and stg not in step1.split("vaultwarden-cli-fill.js")[0] and "never closes the request" in step1, step1[:300])
 check("12b SCC Alignable prompt: the session check comes BEFORE any vault-fill instruction", 0 <= step1.index(sig) < step1.index("vault helper") < step1.index("vaultwarden-cli-fill.js"))
-check("12b SCC Alignable prompt: the vault fill is only for a session that did not pass the check", "only if that check did not exit 0" in step1)
+check("12b SCC Alignable prompt: the vault fill is only for a session that did not pass the check", "if that check exits non-zero (7 = signed out, 8 = page not readable)" in step1 and "only if" not in step1.split("vault helper")[0])
 check("12b SCC Alignable prompt: playbook is v10 (opens /onboarding/verify, send = step 4), no sign-in page step", "Directory playbook (version 10" in p_scc and "onboarding/verify" in p_scc and "playbook step 4" in p_scc and "biz_users/sign_in" not in p_scc)
 check("12b the signup carve-out (Thumbtack) is unchanged: no session check, no vault sign-in", not step1_of(p_sign).startswith("1. Check the session first") and "do NOT sign in" in p_sign)
 _sg = S.SIGN_IN_STEP
-S.SIGN_IN_STEP = "1. Sign in to the Directory with the vault helper" + _sg.split("Sign in to the Directory with the vault helper", 1)[1].replace(" only if that check did not exit 0 and the request is still open", "")   # MUTATION: the old always-fill step
+S.SIGN_IN_STEP = _sg.replace("probe --request-id %(rid)s --name session", "stage --request-id %(rid)s --name signed_in")   # MUTATION: the closing stage call back in step 1
+try: step1_mut = step1_of(scc_prompt())
+finally: S.SIGN_IN_STEP = _sg
+check("12b MUTATION `stage --name signed_in` back in step 1: the rendered prompt now holds the closing call, so the probe-first checks above would fail", stg in step1_mut.split("vaultwarden-cli-fill.js")[0] and sig not in step1_mut)
+S.SIGN_IN_STEP = "1. Sign in to the Directory with the vault helper" + _sg.split("Sign in to the Directory with the vault helper", 1)[1]   # MUTATION: the old always-fill step
 try: step1_old = step1_of(scc_prompt())
 finally: S.SIGN_IN_STEP = _sg
 check("12b MUTATION old always-fill step: the rendered SCC prompt has no session check, so the checks above would fail", not step1_old.startswith("1. Check the session first") and "SKIP the vault fill" not in step1_old)
+# NM password sign-in Directory (cylex.us shape): same probe first, fill path reachable after a non-zero probe
+CYL = {"domain": "cylex.us", "signin_url": "https://www.cylex.us.com/signin/"}; TEN_NM = ("NM", "Na" + "cke Media", "NM - cylex.us", CYL["signin_url"])
+p_cyl = S.build_prompt(F.RID, F.request(channel="sms"), F.verification(directory="cylex.us"), CYL, TEN_NM, MASK, "x@y.example"); s1c = step1_of(p_cyl)
+check("12b NM cylex.us prompt: step 1 is the probe first, then the vault fill for a non-zero probe, and never the closing `stage --name signed_in`", s1c.startswith("1. Check the session first") and sig in s1c and stg not in s1c.split("vaultwarden-cli-fill.js")[0] and "exits non-zero (7 = signed out, 8 = page not readable)" in s1c and 0 <= s1c.index(sig) < s1c.index("vaultwarden-cli-fill.js") and "SKIP the vault fill" in s1c, s1c[:300])
+check("12b NM cylex.us prompt: the `stage --name signed_in` stamp stays, ordered after the probe and the sign-in", p_cyl.index(stg) > p_cyl.index("vaultwarden-cli-fill.js") > p_cyl.index(sig))
 gen3 = S.STEP3_SIGNIN.rstrip("\n"); gen4 = ("4. Choose the sms option and send the code. Immediately run: ")
 m3 = p_in.replace("3. Do the send step (playbook step 4) once.", "3. Click the send button.")
 m4 = p_in.replace("4. Playbook step 4 already sent the code. Do NOT click any other send, resend or SMS option after it. Immediately run: ", gen4)
