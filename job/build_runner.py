@@ -20,6 +20,7 @@ A NEW SITE needs: one module job/playbooks/<site>.py exporting SITE = Site(name,
 `Step(name, kind, fn)` and fn(ctx) uses ctx.page (Playwright page), ctx.nap (name/street/city/st/zip/phone/site/email/first/last/description),
 ctx.vault_fill(selector, url), ctx.mail_link(), ctx.state; plus one line in SITES below and a test with a fake page. Nothing else changes.
 """
+import businesses as BZ
 import email, html, importlib, json, os, re, subprocess, sys, time
 from email.header import decode_header, make_header
 
@@ -40,7 +41,7 @@ STATE_NAMES = {"KY": "Kentucky", "TN": "Tennessee"}
 
 def nap_from_identity(ident, contact="Lea Ann Klarner", email_addr="listings@seniorcaresolutions.co", description=None):
     """The approved identity -> the dict the steps use. Name/address/phone come from the identity file, never from a site module."""
-    x = ident["BIZ"]["SCC"]
+    x = BZ.biz_ident(ident, BZ.default_code())
     p = re.sub(r"\D", "", x["phones"][0])[-10:]
     first, last = (contact.rsplit(" ", 1) + [""])[:2] if " " in contact else (contact, "")
     return {"name": x["name"], "street": x["street"], "city": x["city"], "st": x["st"], "zip": x["zip"], "phone": "%s-%s-%s" % (p[:3], p[3:6], p[6:]),

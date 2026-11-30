@@ -16,7 +16,7 @@ import buildqueue as Q
 import businesses as B
 import transitions as T
 
-RELEASE_CLIENT = "NM"   # the default business of the CLI; any business whose intake file says nate_release works (--client)
+RELEASE_CLIENT = next(c for c in B.codes() if B.flag(c, "nate_release"))   # the first business whose intake file says nate_release; any other works with --client
 DEFAULT_NM_QUEUE = B.queue_path(RELEASE_CLIENT, None)
 
 

@@ -8,6 +8,7 @@ reached through job/metrics_cli.mjs, so Python cannot drift from the page. This 
 
 No Directory traffic of any kind: it reads the app's own database tables and the local queue file.
 """
+import businesses as BZ
 import json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -108,7 +109,7 @@ def snapshot_run(db, run_id, day=None, node=node_run):
 
 
 def queue_rows_for(queue, biz):
-    if biz != "SCC" or not queue:
+    if biz != BZ.default_code() or not queue:
         return []
     import directories as D
     return [{"directory": r["directory"], "state": r.get("state"), "kind": r.get("kind"), "history": r.get("history") or []} for r in D._queue_rows(queue) if r.get("directory")]

@@ -9,6 +9,7 @@ For every SCC queue row waiting on a Directory (submitted, pending-verify, needs
 Only THIS run's checks are read. No stored Proof is ever carried over. No Directory traffic of any kind: the checks were gathered by the
 read-only discovery before this runs. Uses the injectable `db` (see directories.py) and `record` (transitions.record_transition).
 """
+import businesses as BZ
 import datetime, json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -29,7 +30,7 @@ def effective(c):
 def verdict(c):
     """'match' | 'mismatch' | None (couldn't tell: write nothing). Pure."""
     c = effective(c)
-    if c.get("biz") != "SCC" or c.get("result") != "found":
+    if c.get("biz") != BZ.default_code() or c.get("result") != "found":
         return None
     if c.get("name_match") is None and c.get("match") is None:
         return None
@@ -101,14 +102,14 @@ def proof_step(checks, day, *, queue_path=None, db=None, record=None, now=None, 
     stamp = (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
     for c in checks:
         d = c.get("directory")
-        if c.get("biz") != "SCC" or d not in waiting: continue
+        if c.get("biz") != BZ.default_code() or d not in waiting: continue
         c = effective(c)   # NAP quoted and verdict both come from the proof_url page
         v = verdict(c)
         if v is None:
             out["untouched"].append(d); continue
         if v == "mismatch":
             try:
-                D._upsert_status(db, [D._status_row(db, "SCC", d, day, proof_nap_match=False, proof_url=None, proof_nap=None, proof_at=None, build_action=None)])
+                D._upsert_status(db, [D._status_row(db, BZ.default_code(), d, day, proof_nap_match=False, proof_url=None, proof_nap=None, proof_at=None, build_action=None)])
                 out["mismatched"].append(d)
             except Exception as e:
                 out["errors"].append("%s: %s" % (d, str(e)[:200] or type(e).__name__))
@@ -126,7 +127,7 @@ def proof_step(checks, day, *, queue_path=None, db=None, record=None, now=None, 
             try:
                 action = build_action(kind, row, (c.get("_claim") or {}).get("claim_status"))
                 pf = dict(proof_url=c["url"], proof_nap=c.get("nap_shown"), proof_at=stamp, proof_nap_match=True, build_action=action)
-                res = record("SCC", row["id"], "live", c["url"], "weekly re-check: listing live, NAP matches canonical", queue_path=path, today=day, proof=pf)   # t_d660babc: one writer
+                res = record(BZ.default_code(), row["id"], "live", c["url"], "weekly re-check: listing live, NAP matches canonical", queue_path=path, today=day, proof=pf)   # t_d660babc: one writer
                 if res.get("errors"): out["errors"].append("%s: %s" % (d, "; ".join(res["errors"])[:200]))
                 out["moved"].append({"row": row["id"], "directory": d, "proof_url": c["url"], "build_action": action})
             except Exception as e:

@@ -10,6 +10,7 @@ make_signin_send(client, directory, verify_type, ...) -> {"signin_send_url", "si
     migration of t_02193c0e is deployed). Dry run uses a stub table object, never the portal. No portal seed, no Directory action.
 Reissue: `python job/signin_send.py --reissue --directory nextdoor.com --verify-type document-upload [--write]` mints a fresh Send.
 """
+import businesses as BZ
 import json, os, re, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,7 +53,7 @@ class StubTable:
 
 def make_signin_send(client, directory, verify_type, *, runner=None, env=None, log=None):
     """-> {"signin_send_url", "signin_send_expires_at"} or None (skipped / failed closed; one log line, no write)."""
-    if client != "SCC":
+    if client != BZ.default_code():
         _log("skip %s: SCC only" % directory, log); return None
     if verify_type not in SEND_TYPES:
         return None   # phone / sms / postcard / client-email: no Send, no vault call, no log noise
@@ -125,7 +126,7 @@ def main(argv=None):
     import argparse
     a = argparse.ArgumentParser(description="Mint a fresh one-time sign-in Send for a client-facing verification row (re-issue)")
     a.add_argument("--reissue", action="store_true", required=True)
-    a.add_argument("--client", default="SCC")
+    a.add_argument("--client", default=BZ.default_code())
     a.add_argument("--directory", required=True)
     a.add_argument("--verify-type", required=True, choices=SEND_TYPES)
     a.add_argument("--write", action="store_true", help="PATCH the row; also needs CE_SIGNIN_SEND_WRITE=1 (off until the portal migration is deployed)")

@@ -8,6 +8,7 @@ row | mail found (date + subject) | URL.
 
 find_approval() is pure: hand it message dicts and it needs no network.
 """
+import businesses as BZ
 import email, email.utils, html, imaplib, json, os, re, sys, datetime
 import buildqueue as Q
 from email.header import decode_header, make_header
@@ -530,7 +531,7 @@ def _main(argv=None):
     selected, skipped = select_rows(q_rows if q_rows is not None else Q.load_all_rows(n.queue), wanted, today, historical=n.historical)
     rows = [(r["id"], r["directory"]) for r in selected]
     from cfg import IDENT
-    sc = MailScanner(reader=lambda: read_messages(days=n.days, folders=n.folders), name=IDENT["BIZ"]["NM" if n.mailbox == "nm-relay" else "SCC"]["name"])
+    sc = MailScanner(reader=lambda: read_messages(days=n.days, folders=n.folders), name=BZ.biz_ident(IDENT, next((c for c in BZ.codes() if BZ.get(c).get("mail_reader") == "relay"), BZ.default_code()) if n.mailbox == "nm-relay" else BZ.default_code())["name"])
     print(report(rows, sc))
     print("scan: selected=%d skipped=%d unread=%d; mode=%s" % (len(rows), skipped, len(rows) if sc.error else 0, "historical read-only" if n.historical else "automatic due-only"))
     if sc.error and rows: print("MAILBOX NOT READ: %s" % sc.error, file=sys.stderr)   # t_d2f75685: never read as "no approval mail"

@@ -12,5 +12,11 @@
   "nate_release": true,
   "record_existing": false,
   "note_required": true,
-  "extra_states": ["skipped"]
+  "extra_states": ["skipped"],
+  "mail_reader": "relay",
+  "relay_window": true,
+  "phone_call_arm": true,
+  "capsolver": true,
+  "browser_profile": "nm-chrome-profile",
+  "browser_port": 9334
 }

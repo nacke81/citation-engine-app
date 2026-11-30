@@ -1,6 +1,7 @@
 """Weekly discovery (ported from Spike s3 run_s3.py, same methods). Session 3 run: one fresh pass, owned Chrome only. Writes rows_s3.jsonl, recording-s3.mp4, windows-s3.json.
 Methods: plain-HTTP search/pattern/phone; real-Chrome ladder (search/pattern/phone); map own-search; Directory own-search boxes
 (hotfrog, n49 via city dropdown pick, brownbook); hard negatives; made-up business; YP blocked on purpose. No s1/s2 rows used."""
+import businesses as BZ
 import sys, json, os, time, re
 from datetime import datetime
 from core import *
@@ -173,9 +174,9 @@ def discover_all(on_chrome=lambda oc: None, on_complete=lambda fetcher: None):
             # C. hard negatives
             for u in IDENT["HARDNEG"]:
                 F.caption = "[CE weekly | hard negative candidate]"; F.block = None
-                r = F.fetch(u, "hard-negative candidate"); ok, ev, why = judge_listing(r.text, "SCC"); c = classify(r, "SCC")
-                emit(dict(kind="hardneg", method="chrome", biz="SCC", dir=urlparse(u).netloc.replace("www.", ""),
-                          status="claimed" if ok else ("rejected" if c == "ok" else "couldnt"), url=r.url, http=r.status, ev=ev, nap=nap_compare(r.text, "SCC"),
+                r = F.fetch(u, "hard-negative candidate"); ok, ev, why = judge_listing(r.text, BZ.default_code()); c = classify(r, BZ.default_code())
+                emit(dict(kind="hardneg", method="chrome", biz=BZ.default_code(), dir=urlparse(u).netloc.replace("www.", ""),
+                          status="claimed" if ok else ("rejected" if c == "ok" else "couldnt"), url=r.url, http=r.status, ev=ev, nap=nap_compare(r.text, BZ.default_code()),
                           louisville_on_page=bool(re.search(r"(?i)louisville", r.text)), why=why,
                           snippet=" | ".join(l for l in r.text.split("\n") if re.search(r"(?i)don allen|905[\s.\-)]*2290|louisville", l))[:300]))
 

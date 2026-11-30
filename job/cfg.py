@@ -3,6 +3,8 @@ from urllib.parse import quote_plus as qp
 import json, os
 IDENTITY_PATH = os.environ.get("CE_IDENTITY") or os.path.expandvars("%LOCALAPPDATA%/citation-engine/identity.json")
 IDENT = json.load(open(IDENTITY_PATH, encoding="utf-8"))   # identity lives outside the repo; tests point CE_IDENTITY at placeholders
+import businesses as _BZ
+_BZ.complete_identity(IDENT)   # t_4cf96083 (QA D2): every registered business has an identity entry, RX and LABEL, built from its intake file when the runtime file has none
 BIZ = IDENT["BIZ"]
 # 25 directories in truth-set order
 DIRS = ["google.com","maps.apple.com","bing.com","facebook.com","yelp.com","bbb.org","mapquest.com","yellowpages.com","superpages.com",
@@ -13,7 +15,8 @@ def cities(b):
     """The city first, then each alias (t_00a75d04: NM is Gallatin; the 12 listings found so far read Nashville, so discovery keeps asking for Nashville too)."""
     return list(dict.fromkeys([S(b)["city"]] + list(S(b).get("city_aliases") or [])))
 def lc(b, city=None): return (city or S(b)["city"]).lower().replace(" ","-")
-def st_full(b): return {"KY":"kentucky","TN":"tennessee"}[S(b)["st"]]
+_STATES = dict(AL="alabama", AK="alaska", AZ="arizona", AR="arkansas", CA="california", CO="colorado", CT="connecticut", DE="delaware", FL="florida", GA="georgia", HI="hawaii", ID="idaho", IL="illinois", IN="indiana", IA="iowa", KS="kansas", KY="kentucky", LA="louisiana", ME="maine", MD="maryland", MA="massachusetts", MI="michigan", MN="minnesota", MS="mississippi", MO="missouri", MT="montana", NE="nebraska", NV="nevada", NH="new-hampshire", NJ="new-jersey", NM="new-mexico", NY="new-york", NC="north-carolina", ND="north-dakota", OH="ohio", OK="oklahoma", OR="oregon", PA="pennsylvania", RI="rhode-island", SC="south-carolina", SD="south-dakota", TN="tennessee", TX="texas", UT="utah", VT="vermont", VA="virginia", WA="washington", WV="west-virginia", WI="wisconsin", WY="wyoming")
+def st_full(b): return _STATES[S(b)["st"]]
 # method 1: directory's own site search URL
 def search_url(d,b,city=None):
     x=dict(S(b), city=city or S(b)["city"]); n=qp(x["name"]); c=qp(f'{x["city"]}, {x["st"]}'); sn=qp(x["short"])

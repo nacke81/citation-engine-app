@@ -4,6 +4,7 @@ Only two portal clients can ever be written (ALLOWED, in code). The client id co
 and is checked before any network call. The prod service-role key is read in place from the portal repo's .env.prod.local; it is never
 copied, printed or logged, and error text is scrubbed of it. No Directory traffic, no portal-seed call, no other table.
 """
+import businesses as BZ
 import datetime, json, os, re, urllib.error, urllib.parse, urllib.request
 
 PORTAL_ENV_PTR = os.path.expandvars("%LOCALAPPDATA%/citation-engine/portal_env_path.txt")  # one line: path of the portal repo's .env.prod.local (outside this repo)
@@ -252,7 +253,7 @@ def write_run(checks, captured_day, portal=None, queue_rows=None, authority=None
     out = {}
     for b, cs in by.items():
         p = build_payload(cs, captured_day)
-        if b == "SCC":  # fix/create queue state is shown on SCC only
+        if BZ.flag(b, "queue_overlay"):  # fix/create queue state is shown for a business whose intake file says queue_overlay
             import buildqueue
             qrows = queue_rows if queue_rows is not None else buildqueue.load_all_rows()
             p = buildqueue.overlay_directories(p, qrows, captured_day)

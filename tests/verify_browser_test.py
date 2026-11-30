@@ -5,8 +5,8 @@ import contextlib, io, os, shutil, subprocess, sys, tempfile, types
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
 
 MUTATIONS = [
-    ("swap the tenants' profiles", '"NM": ("nm-chrome-profile", 9334), "SCC": ("build-profile", 9333)', '"NM": ("build-profile", 9334), "SCC": ("nm-chrome-profile", 9333)'),
-    ("swap the tenants' ports", '"NM": ("nm-chrome-profile", 9334), "SCC": ("build-profile", 9333)', '"NM": ("nm-chrome-profile", 9333), "SCC": ("build-profile", 9334)'),
+    ("swap the tenants' profiles", '(BZ.get(c)["browser_profile"], BZ.get(c)["browser_port"])', '(BZ.get(BZ.codes()[-1 - BZ.codes().index(c)])["browser_profile"], BZ.get(c)["browser_port"])'),
+    ("swap the tenants' ports", '(BZ.get(c)["browser_profile"], BZ.get(c)["browser_port"])', '(BZ.get(c)["browser_profile"], BZ.get(BZ.codes()[-1 - BZ.codes().index(c)])["browser_port"])'),
     ("accept a port held by another profile", 'if not all(same_profile(procs.get(pid), prof) for pid in pids):', 'if False:'),
     ("prompt keeps the old 'reserved' wording", 'Use ONLY the browser at %(cdp)s (already open).', 'Use the one browser session this run reserved.'),
     ("profile parse reverts to the round-1 regex (quote before the flag read as unquoted)", "    if m.group(1) or m.group(2):\n        end = rest.find('\"')", "    if m.group(2):\n        end = rest.find('\"')"),

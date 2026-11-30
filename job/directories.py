@@ -113,7 +113,7 @@ def queue_rows_to_status(db, queue, day):
             hist = r.get("history") or []
             last = hist[-1] if hist else {}
             note = last.get("note") if r["state"] == "needs-human" else None
-            out.append(_status_row(db, "SCC", r["directory"], day, queue_state=r["state"], queue_row_id=r.get("id"), queue_kind=kind,
+            out.append(_status_row(db, _B.default_code(), r["directory"], day, queue_state=r["state"], queue_row_id=r.get("id"), queue_kind=kind,
                                    queue_note=note, queue_state_at=last.get("at") or r.get("found_on") or day))   # t_93ae9b6b: the weekly re-assert is not a move; it never sends reason_code (clearing lives in sync_transition only)
     return out
 
@@ -126,7 +126,7 @@ def create_discovery_rows(db, queue, day):
     out = []
     for d, v in (ls or {}).items():
         if v.get("state") in m:
-            out.append(_status_row(db, "SCC", d, day, last_result=m[v["state"]], last_checked_on=v.get("on") or day, last_note=(v.get("why") or "")[:200] or None))
+            out.append(_status_row(db, _B.default_code(), d, day, last_result=m[v["state"]], last_checked_on=v.get("on") or day, last_note=(v.get("why") or "")[:200] or None))
     return out
 
 

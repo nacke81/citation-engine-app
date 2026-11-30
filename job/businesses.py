@@ -21,7 +21,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.path.join(os.path.dirname(HERE), "config", "businesses")
 CODE_RE = re.compile(r"[A-Z][A-Z0-9]{1,9}")
 OWNERS = ("mike", "nate")
-FLAGS = ("portal", "snapshot", "activities", "create_row", "nate_release", "record_existing", "note_required", "default")
+FLAGS = ("portal", "snapshot", "activities", "create_row", "nate_release", "record_existing", "note_required", "default", "relay_window", "phone_call_arm", "queue_overlay", "capsolver")
+
+
+STR_KEYS = ("mail_reader", "vault_prefix", "vault_org", "vault_login", "browser_profile", "slug")   # optional per-business strings (t_4cf96083)
+MAIL_READERS = ("relay",)
 
 
 class BusinessError(Exception):
@@ -61,6 +65,10 @@ def validate_intake(rec):
         bad.append("queue (a business with no queue file must be the default one)")
     for f in FLAGS:
         if f in rec and not isinstance(rec[f], bool): bad.append("%s (true or false)" % f)
+    for k in STR_KEYS:
+        if k in rec and not (isinstance(rec[k], str) and rec[k].strip()): bad.append("%s (a non-empty string)" % k)
+    if rec.get("mail_reader") is not None and rec["mail_reader"] not in MAIL_READERS: bad.append("mail_reader (%s)" % "|".join(MAIL_READERS))
+    if "browser_port" in rec and not (isinstance(rec["browser_port"], int) and not isinstance(rec["browser_port"], bool) and 1024 <= rec["browser_port"] <= 65535): bad.append("browser_port (1024-65535)")
     if rec.get("snapshot") and not rec.get("portal"): bad.append("snapshot needs portal")
     if rec.get("activities") and not rec.get("portal"): bad.append("activities needs portal")
     if bad: raise BusinessError("intake refused, missing or invalid: %s" % ", ".join(bad))
@@ -184,6 +192,50 @@ def load_intake(path, db=None):
     return rec
 
 
+def identity_of(code):
+    """The identity-shaped entry ({name, short, street, city, st, zip, phones, stale_phones, city_aliases, slug}) every resolver reads, for ONE business:
+    its inline `nap`, else its runtime identity.json entry. A new business needs no hand-made identity entry."""
+    rec = get(code)
+    n = rec.get("nap")
+    if not n: return identity_entry_of(code)
+    return {"name": n["name"], "short": n.get("short") or n["name"], "street": n.get("street") or "", "city": n["city"], "st": n["st"], "zip": n.get("zip") or "",
+            "phones": [_digits(p)[-10:] for p in n["phones"]], "stale_phones": list(n.get("stale_phones") or []), "city_aliases": list(n.get("city_aliases") or []),
+            "slug": slug_of(rec)}
+
+
+def phones_of(code):
+    """The 10-digit phones of ONE business's canonical record (the only phones a proof for that business may carry). [] when the source is unreadable."""
+    try: return [_digits(p)[-10:] for p in identity_of(code).get("phones") or []]
+    except BusinessError: return []
+
+
+def _words(s):
+    return r"\s+".join(re.escape(w) for w in str(s).split())
+
+
+def complete_identity(ident):
+    """In place: give every registry business that has no `ident["BIZ"]` entry one built from its intake file, plus the RX.name / RX.street regexes and LABEL the
+    audit and the fix list read. A business already in the runtime identity file is never overwritten. -> ident."""
+    ident.setdefault("BIZ", {}); rx = ident.setdefault("RX", {}); lab = ident.setdefault("LABEL", {})
+    for k in ("name", "street", "old_street"): rx.setdefault(k, {})
+    for code in registry():
+        if code not in ident["BIZ"]:
+            try: ident["BIZ"][code] = identity_of(code)
+            except BusinessError: continue
+        x = ident["BIZ"][code]
+        if code not in rx["name"]: rx["name"][code] = _words(x.get("short") or x["name"])
+        if code not in rx["street"] and x.get("street"): rx["street"][code] = r"\b" + _words(x["street"])
+        lab.setdefault(code, x["name"])
+    return ident
+
+
+def biz_ident(ident, code):
+    """ident["BIZ"][code] for ANY registered business (built from its intake file when the identity file has none)."""
+    if code not in (ident.get("BIZ") or {}): complete_identity(ident)
+    try: return ident["BIZ"][code]
+    except KeyError: raise BusinessError("no identity for business %r" % (code,))
+
+
 def canonical_of(rec):
     """The queue file's `canonical` block for a business that carries its NAP inline: {name, address, phone[, street_if_required]}. The same keys recheck.compare reads.
     nap.street_optional true = the street is listed only where a form needs it (the R1 rule, as data); the address then names city, state and zip only."""
@@ -223,7 +275,7 @@ def main(argv=None):
     if not n.load: ap.error("--list or --load FILE")
     try:
         if n.write:
-            import directories as D
+            import importlib; D = importlib.import_module("directories")   # lazy and not a static import edge: cfg imports this module, and directories reaches the portal
             rec = load_intake(n.load, D.DirDB())
             print("business row upserted:", json.dumps(db_row(rec)))
         else:

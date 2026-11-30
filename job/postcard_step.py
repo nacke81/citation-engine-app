@@ -17,13 +17,14 @@ The code is never logged, printed, put in a queue file, history, Activities, or 
 Expiry: the portal keeps a code 72 hours after the client submits it and purges expired codes on the next consume. This step must
 run at least once inside every 72 hours. It runs every 12 hours (postcards.cmd) and warns when a waiting row is older than 48 hours.
 """
+import businesses as BZ
 import json, os, sys, datetime, subprocess
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import portal as P
 import postcard_codes as PC
 
-CLIENT = "SCC"
+CLIENT = BZ.default_code()
 ATTEMPT_PATH = "citation_verification_attempt"
 EXPIRY_HOURS = 72
 WARN_AFTER_HOURS = 48

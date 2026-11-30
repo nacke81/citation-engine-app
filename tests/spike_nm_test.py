@@ -79,7 +79,7 @@ res = Q.submit_row(fence_row(needs_code=True, mike_approval=GO("r-fence")), logi
 check("S2 needs_code true WITH Mike's per-row go is the one allowed path", res["id"] == "r-fence")
 
 # ---- S3 proof writer is business-agnostic ----------------------------------------------------------------------------------------------------
-GOOD = {"proof_url": "https://dir.example/biz/1", "proof_nap": "Birch Media | Testville, TN 37099 | (615) 555-0100", "proof_at": "2026-11-24T20:00:00Z", "proof_nap_match": True, "build_action": "new"}
+GOOD = {"proof_url": "https://dir.example/biz/1", "proof_nap": "Birch Media | Testville, TN 37099 | (615) 555-0111", "proof_at": "2026-11-24T20:00:00Z", "proof_nap_match": True, "build_action": "new"}
 
 class FakeDB:
     owner = "owner-1"
@@ -99,16 +99,16 @@ def qrow(rid="x-1", state="live", directory="dir.example", **kw):
     r = {"id": rid, "directory": directory, "state": state, "history": []}; r.update(kw); return r
 def status_posts(db): return [c[2][0] for c in db.calls if c[0] == "POST" and "ce_directory_status" in c[1]]
 
-db = FakeDB(); p = make_q([qrow()])
-T.record_proof("x-1", GOOD, queue_path=p, today="2026-11-24", db=db, client="NM")
+db = FakeDB(); p = make_q([qrow("nm-x-1")], "nm-fix-queue.json")
+T.record_proof("nm-x-1", GOOD, queue_path=p, today="2026-11-24", db=db, client="NM")
 st = status_posts(db)
-check("S3 record_proof(client=NM) posts ONE status row with biz NM, queue_state live, row id and the 5 proof fields", len(st) == 1 and st[0]["biz"] == "NM" and st[0]["queue_state"] == "live" and st[0]["queue_row_id"] == "x-1" and all(st[0][k] == GOOD[k] for k in T.PROOF_FIELDS), str(st))
+check("S3 record_proof(client=NM) posts ONE status row with biz NM, queue_state live, row id and the 5 proof fields", len(st) == 1 and st[0]["biz"] == "NM" and st[0]["queue_state"] == "live" and st[0]["queue_row_id"] == "nm-x-1" and all(st[0][k] == GOOD[k] for k in T.PROOF_FIELDS), str(st))
 db = FakeDB(); p = make_q([qrow()])
-T.record_proof("x-1", GOOD, queue_path=p, today="2026-11-24", db=db)
-check("S3 record_proof default is unchanged: biz SCC", [s["biz"] for s in status_posts(db)] == ["SCC"])
-check("S3 record_proof refuses a row that is not live, for NM too, before any DB call", raises(lambda: T.record_proof("x-1", GOOD, queue_path=make_q([qrow(state="submitted")]), db=(lambda d: d)(FakeDB()), client="NM"), T.TransitionRefused))
-db = FakeDB(); p = make_q([qrow()])
-check("S3 record_proof refuses an incomplete proof, for NM too; the queue and the DB stay untouched", raises(lambda: T.record_proof("x-1", dict(GOOD, proof_nap_match=False), queue_path=p, db=db, client="NM"), T.TransitionRefused) and not db.calls and "proof" not in json.load(open(p))["fix_queue"][0])
+T.record_proof("x-1", dict(GOOD, proof_nap="Alder Care | 100 Example | (502) 555-0101"), queue_path=p, today="2026-11-24", db=db, client="SCC")
+check("S3 record_proof(client=SCC) posts biz SCC", [s["biz"] for s in status_posts(db)] == ["SCC"])
+check("S3 record_proof refuses a row that is not live, for NM too, before any DB call", raises(lambda: T.record_proof("nm-x-1", GOOD, queue_path=make_q([qrow("nm-x-1", state="submitted")], "nm-fix-queue.json"), db=(lambda d: d)(FakeDB()), client="NM"), T.TransitionRefused))
+db = FakeDB(); p = make_q([qrow("nm-x-1")], "nm-fix-queue.json")
+check("S3 record_proof refuses an incomplete proof, for NM too; the queue and the DB stay untouched", raises(lambda: T.record_proof("nm-x-1", dict(GOOD, proof_nap_match=False), queue_path=p, db=db, client="NM"), T.TransitionRefused) and not db.calls and "proof" not in json.load(open(p))["fix_queue"][0])
 db = FakeDB(); T.db_proof_by_directory(db, client="NM"); T.db_proof_by_directory(db)
 check("S3 db_proof_by_directory reads the business it is asked for (NM, then the SCC default)", "biz=eq.NM" in db.calls[0][1] and "biz=eq.SCC" in db.calls[1][1], str([c[1][:60] for c in db.calls]))
 # no cross-business copy: a live NM row with no proof, and a complete SCC proof for the SAME domain in the status table

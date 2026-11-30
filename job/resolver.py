@@ -18,6 +18,7 @@ import re
 from urllib.parse import quote, quote_plus, urlparse
 
 import core
+import businesses as BZ
 import listing
 import permalink
 
@@ -253,7 +254,7 @@ def resolve_found_rows(rows, fetcher, ident, dirs, search_box=None, resolve=None
     import judge
     comb = judge.combine(rows, dirs, set(ident.get("UNSEARCHABLE", [])))
     out = []
-    for b in ("SCC", "NM"):
+    for b in BZ.codes():
         for d in INSCOPE:
             if (b, d) not in comb or not needs_resolving(comb, b, d):
                 continue

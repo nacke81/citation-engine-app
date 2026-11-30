@@ -153,9 +153,9 @@ check("P5 mail_scan and lookup never name the live writer", "record_transition" 
 p = make_queue([row(state="live")]); db = FakeDB()
 check("P6 live row with no Proof is listed by the guard", T.live_rows_missing_proof(json.load(open(p))) == [("r1", ["proof_url", "proof_nap", "proof_at", "proof_nap_match", "build_action"])] or [x[0] for x in T.live_rows_missing_proof(json.load(open(p)))] == ["r1"])
 b = raw(p)
-check("P6 record_proof with incomplete Proof is refused; queue and db untouched", refuses(lambda: T.record_proof("r1", dict(GOOD, build_action=None), queue_path=p, today=DAY, db=db)) and raw(p) == b and not db.calls)
-check("P6 record_proof on a NON-live row is refused", refuses(lambda: T.record_proof("r1", GOOD, queue_path=make_queue([row(state="submitted")]), today=DAY, db=db)))
-out = T.record_proof("r1", GOOD, queue_path=p, today=DAY, db=db)
+check("P6 record_proof with incomplete Proof is refused; queue and db untouched", refuses(lambda: T.record_proof("r1", dict(GOOD, build_action=None), queue_path=p, today=DAY, db=db, client="SCC")) and raw(p) == b and not db.calls)
+check("P6 record_proof on a NON-live row is refused", refuses(lambda: T.record_proof("r1", GOOD, queue_path=make_queue([row(state="submitted")]), today=DAY, db=db, client="SCC")))
+out = T.record_proof("r1", GOOD, queue_path=p, today=DAY, db=db, client="SCC")
 q = json.load(open(p)); st = [c[2][0] for c in db.calls if c[0] == "POST" and "ce_directory_status" in c[1]]   # t_62f64298: the Directory-row GET (ensure_directory) is not a status write
 check("P6 record_proof writes the 5 fields to queue row + status; state stays live; audit now clean", q["fix_queue"][0]["state"] == "live" and q["fix_queue"][0]["proof"] == GOOD and len(st) == 1 and full(st[0]) and st[0].get("queue_state") == "live" and st[0].get("queue_row_id") == "r1" and T.live_rows_missing_proof(q) == [])   # t_62f64298: the status row says live with its Proof, so a queue-only writer cannot leave the ledger stale
 

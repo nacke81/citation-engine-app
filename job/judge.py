@@ -9,6 +9,7 @@ import math, re
 from collections import defaultdict
 
 import permalink
+import businesses as BZ
 
 
 def _norm(r, found_dirs_by_method):
@@ -21,11 +22,12 @@ def _norm(r, found_dirs_by_method):
     return "absent" if (strict and ctrl) else "couldnt_check"
 
 
-def combine(rows, dirs, unsearchable=(), bizs=("SCC", "NM", "FAKE")):
+def combine(rows, dirs, unsearchable=(), bizs=None):
+    bizs = tuple(bizs) if bizs else tuple(BZ.codes()) + ("FAKE",)   # every registered business, plus the made-up control
     disc = [dict(r) for r in rows if r.get("kind") in ("dir", "map")]
     ctrl = defaultdict(set)
     for r in disc:
-        if r["status"] == "found" and r["biz"] in ("SCC", "NM"):
+        if r["status"] == "found" and r["biz"] in BZ.codes():
             ctrl[r["method"]].add(r["dir"])
     for r in disc:
         r["result"] = _norm(r, ctrl)
@@ -79,7 +81,7 @@ def blocked_ok(combined, rows, d="yellowpages.com"):
 def load_truth(path):
     t = {}
     for line in open(path, encoding="utf-8"):
-        m = re.match(r"\|\s*(\d+)\s*\|\s*([a-z0-9.\-]+)\s*\|\s*(SCC|NM)\s*\|\s*(found|absent|couldn't check)\s*\|\s*([^|]*)\|", line)
+        m = re.match(r"\|\s*(\d+)\s*\|\s*([a-z0-9.\-]+)\s*\|\s*([A-Z][A-Z0-9]{1,9})\s*\|\s*(found|absent|couldn't check)\s*\|\s*([^|]*)\|", line)
         if m:
             t[(m.group(3), m.group(2))] = m.group(4)
     return t
@@ -88,8 +90,8 @@ def load_truth(path):
 def score(combined, truth, unsearchable=()):
     """Per-business found / denominator / bar, false absents, wrong business (found where truth says absent)."""
     found_truth = {(b, d) for (b, d), v in truth.items() if v == "found" and d not in unsearchable}
-    denom = {b: sum(1 for (bb, d) in found_truth if bb == b) for b in ("SCC", "NM")}
-    hits = {b: sum(1 for (bb, d) in found_truth if bb == b and combined[(bb, d)][0] == "found") for b in ("SCC", "NM")}
+    denom = {b: sum(1 for (bb, d) in found_truth if bb == b) for b in BZ.codes()}
+    hits = {b: sum(1 for (bb, d) in found_truth if bb == b and combined[(bb, d)][0] == "found") for b in BZ.codes()}
     bar = {b: math.ceil(0.8 * denom[b]) for b in denom}
     false_abs = [k for k, v in truth.items() if v == "found" and combined[k][0] == "absent"]
     wrong = [k for k, v in truth.items() if v == "absent" and combined[k][0] == "found"]

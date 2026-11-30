@@ -112,6 +112,10 @@ jobs:
         run: python tests/cost_label_test.py
       - name: Business is data (one queue contract, a made-up business queue to proof with 0 code edits, negative controls, NM queue loads with 0 rows changed)
         run: python tests/business_data_test.py
+      - name: QA D2 wider grep, no literal business-code branch in job/ (allowed exceptions listed with reasons)
+        run: python tests/biz_branch_grep_test.py
+      - name: QA D1 + R1, record_proof has no default business and a live move needs the row's own business NAP
+        run: python tests/tenant_proof_test.py
       - name: Migration 020 on a real Postgres (business row replaces the biz CHECK; existing rows survive; rollback)
         run: python tests/businesses_migration_test.py
         env:

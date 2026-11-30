@@ -22,6 +22,7 @@ from urllib.parse import quote, urljoin, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import buildqueue as Q
+import businesses as B
 import sitegate as SG
 import fixlist as F
 import listing as L
@@ -956,30 +957,31 @@ def _biz_of(row):
 
 
 def _bk(row):
-    """Helper kwargs: SCC rows call the resolvers exactly as before (no biz argument); NM rows pass biz=NM."""
-    return {} if _biz_of(row) == "SCC" else {"biz": "NM"}
+    """Helper kwargs: the row's OWN business (its intake file's row prefix), whatever it is. QA D2 (t_9bfea9a1): was a two-value branch that sent a third business to the first one's resolvers."""
+    return {"biz": _biz_of(row)}
 
 
 def mail_scanner(biz, ident):
-    """t_5b3b4a3f: the approval-mail source for a queue's client. listings@ is SCC's inbox; an NM queue reads the NM relay file, never listings@."""
-    return MS.MailScanner(name=ident["BIZ"][biz]["name"], reader=(MS.read_relay_messages if biz == "NM" else None))
+    """The approval-mail source for a queue's business: its intake file's `mail_reader` key (relay = the relay file) else the default reader (the shared listings inbox).
+    The name the scanner looks for is the business's own."""
+    return MS.MailScanner(name=B.biz_ident(ident, biz)["name"], reader=(MS.read_relay_messages if B.get(biz).get("mail_reader") == "relay" else None))
 
 
 def queue_biz(q):
-    """The one client a queue file serves: all rows NM -> NM, no NM rows (or no rows) -> SCC. A mixed queue is refused (one canonical identity per file)."""
+    """The one business a queue file serves: every row's own business (intake row prefix); no rows -> the default business. A mixed queue is refused (one canonical identity per file)."""
     kinds = {_biz_of(r) for r in (q.get("fix_queue") or []) if isinstance(r, dict)}
-    if len(kinds) > 1: raise Q.QueueError("queue mixes NM and SCC rows; refusing to recheck")
-    return kinds.pop() if kinds else "SCC"
+    if len(kinds) > 1: raise Q.QueueError("queue mixes %s rows; refusing to recheck" % " and ".join(sorted(kinds)))
+    return kinds.pop() if kinds else B.default_code()
 
 
-def _bbb_search_url(ident, biz="SCC"):
-    x = ident["BIZ"][biz]
+def _bbb_search_url(ident, biz=None):
+    x = B.biz_ident(ident, biz or B.default_code())
     return "https://www.bbb.org/search?find_text=%s&find_loc=%s" % (quote(x["name"]), quote("%s, %s" % (x["city"], x["st"])))
 
 
-def resolve_bbb(page, ident, biz="SCC"):
+def resolve_bbb(page, ident, biz=None):
     """Profile URL from a bbb.org search page: a /profile/ link whose card names the business. None when absent."""
-    x = ident["BIZ"][biz]
+    x = B.biz_ident(ident, biz or B.default_code())
     url, kind = L.resolve("bbb.org", page.url, page.links, x["name"], x.get("phones") or ())
     return url if (url and kind == "listing" and "/profile/" in url) else None
 
@@ -991,10 +993,10 @@ RECHECK_SEARCH = {
 }
 
 
-def search_url_for(directory, ident, biz="SCC", cat_rows=None):
+def search_url_for(directory, ident, biz=None, cat_rows=None):
     """Name + city search URL on the Directory itself: the create-discovery builder, else the Catalog template ({name},{short},{city},{st}). None when neither exists."""
     from urllib.parse import quote_plus as qp
-    x = ident["BIZ"][biz]
+    x = B.biz_ident(ident, biz or B.default_code())
     if directory in RECHECK_SEARCH:   # t_3ac43137: Directories whose public search is known but not in the create-discovery table
         return RECHECK_SEARCH[directory](x)
     try:
@@ -1031,9 +1033,9 @@ def search_log(search_url, page, how, found):
                                                                "card found" if found else "no card for the business")
 
 
-def resolve_by_search(directory, page, ident, biz="SCC"):
+def resolve_by_search(directory, page, ident, biz=None):
     """A listing permalink from a Directory's own search-results page: a same-host link whose card names the business (listing.resolve). None when absent."""
-    x = ident["BIZ"][biz]
+    x = B.biz_ident(ident, biz or B.default_code())
     url, kind = L.resolve(directory, page.url, page.links, x["name"], x.get("phones") or ())
     host = lambda u: (urlparse(u).netloc or "").lower().replace("www.", "")
     return url if (url and kind == "listing" and host(url) == host(directory if "/" in directory else "https://" + directory) and not _is_entry_page(url)) else None
@@ -1073,7 +1075,7 @@ def recheck(q, ident, *, plain=None, chrome=None, record=None, db=None, queue_pa
     canonical = q.get("canonical")
     if not canonical or not all(canonical.get(k) for k in ("name", "address", "phone")):
         raise Q.QueueError("queue has no canonical name/address/phone")
-    ident_phone = _digits(ident["BIZ"][queue_biz(q)]["phones"][0])[-10:]   # t_5b3b4a3f: the queue's own client (NM = R1 identity), not always SCC
+    ident_phone = _digits(B.biz_ident(ident, queue_biz(q))["phones"][0])[-10:]   # t_5b3b4a3f: the queue's own client (NM = R1 identity), not always SCC
     if _digits(canonical["phone"])[-10:] != ident_phone:
         raise Q.QueueError("queue canonical phone differs from the approved identity; refusing to recheck")
     if record is None:
@@ -1391,7 +1393,7 @@ def main(argv=None, plain=None, chrome=None):
         n.include_live = True; n.proof_live = True
     from cfg import IDENT
     try: _qb = queue_biz(json.load(open(n.queue or Q.QUEUE_PATH, encoding="utf-8")))
-    except (OSError, ValueError, Q.QueueError): _qb = "SCC"   # recheck_file reports the real error
+    except (OSError, ValueError, Q.QueueError): _qb = B.default_code()   # recheck_file reports the real error
     mail = None if n.replay else mail_scanner(_qb, IDENT)   # t_d2f75685: lazy; the first no-permalink row reads listings@ (env, else the vault item). An unreadable mailbox is reported, never fatal. Replay: no mail.
     store = PageStore(n.replay, replay=True) if n.replay else (PageStore(n.save_pages) if n.save_pages else None)
     kw = {}

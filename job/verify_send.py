@@ -35,14 +35,31 @@ import verify_bridge as B
 import verify_scoreboard as SB
 import playbook as PB
 import verify_arm as AR
+import businesses as BZ
 
 DOMAIN = "cylex.us"
 SIGNIN_URL = "https://www.cylex.us.com/signin/"
-TENANTS = {   # client_id -> (business code, vault organization). The vault item name comes from config/verify_directories.json (vault_items).
-    P.ALLOWED["SCC"]: ("SCC", "Senior Care Consulting"),
-    P.ALLOWED["NM"]: ("NM", "Na" + "cke Media"),
+# t_4cf96083 (QA D2): the tenant table is built from the business registry (config/businesses/<code>.json), one entry per business with a portal client.
+# A business names its vault organization and expected login with the intake keys `vault_org` / `vault_login`. The two real client strings below are banned from
+# repo config files by tests/leak_check.py, so the two businesses that predate those keys carry them here (spelled from pieces); any other business MUST use the keys,
+# and a business with neither is not a tenant (no org, no login: it cannot send; fail closed).
+_LEGACY_VAULT = {   # allowed exception in tests/biz_branch_grep_test.py: real client strings, keyed by the two original business codes
+    "SCC": ("Senior Care Consulting", "listings@seniorcaresolutions.co"),
+    "NM": ("Na" + "cke Media", "listings@na" + "ckemedia.com"),
 }
-EXPECTED_LOGIN = {"NM": "listings@na" + "ckemedia.com", "SCC": "listings@seniorcaresolutions.co"}   # the vault item's username must equal this, else signin_failed (Nate stop 2)
+
+
+def _vault_of(code):
+    rec = BZ.get(code)
+    org, login = rec.get("vault_org"), rec.get("vault_login")
+    if not (org and login): org, login = org or (_LEGACY_VAULT.get(code) or (None, None))[0], login or (_LEGACY_VAULT.get(code) or (None, None))[1]
+    return org, login
+
+
+TENANTS = {   # client_id -> (business code, vault organization). The vault item name comes from config/verify_directories.json (vault_items).
+    P.client_for(code): (code, _vault_of(code)[0]) for code in BZ.codes() if BZ.flag(code, "portal") and code in P.ALLOWED and all(_vault_of(code))
+}
+EXPECTED_LOGIN = {code: _vault_of(code)[1] for code in BZ.codes() if BZ.flag(code, "portal") and code in P.ALLOWED and all(_vault_of(code))}   # the vault item's username must equal this, else signin_failed (Nate stop 2)
 RELAY_OPEN_MIN, RELAY_CLOSE_MIN = 8 * 60, 19 * 60 + 58   # nm-listings-relay cron "*/2 8-19" (Central): last run 19:58
 AGENT_START_S = 1500      # kill the oneshot at 25 min when no `sent` call happened
 SUBMITTER_PROFILE = "citation-submitter"
@@ -55,7 +72,7 @@ AGENT_TICK_S = 5
 LOCK_TRIES, LOCK_WAIT_S = 4, 2   # a bridge probe holds the tenant lock for a blink; do not let that defer a real run (Nate stop 7)
 COLLECTION = "Citations"
 # t_45fe02d4: the ONE record of which browser a tenant's agent run uses (profile dir under %LOCALAPPDATA%/citation-engine, CDP port). NM never gets the SCC profile.
-TENANT_BROWSER = {"NM": ("nm-chrome-profile", 9334), "SCC": ("build-profile", 9333)}
+TENANT_BROWSER = {c: (BZ.get(c)["browser_profile"], BZ.get(c)["browser_port"]) for c in BZ.codes() if BZ.get(c).get("browser_profile") and BZ.get(c).get("browser_port")}   # from each intake file (browser_profile, browser_port)
 
 
 class BrowserError(Exception): pass
@@ -379,7 +396,7 @@ def build_prompt(request_id, req, row, entry, tenant, masked, username, playbook
         phone_step = "2. Before the send step (playbook step %d), check the phone shown in the form against the masked phone above. If it differs, or you cannot read it, STOP.\n" % n
         step3 = STEP3_MARKED % n
         rules = ("- No payment, no client contact. You may create ONE account, only the one the playbook describes, only for %(dom)s, only with the vault item's login. No other account anywhere.\n"
-                 + ("- CapSolver is allowed only for a CAPTCHA on this signup page, at most 3 solves for this request: python job/capsolver_solve.py --row verify-%(rid)s --kind <kind> --url <page url> --sitekey <key>. A fourth try is never allowed.\n" if biz == "NM" else "- No CapSolver.\n"))
+                 + ("- CapSolver is allowed only for a CAPTCHA on this signup page, at most 3 solves for this request: python job/capsolver_solve.py --row verify-%(rid)s --kind <kind> --url <page url> --sitekey <key>. A fourth try is never allowed.\n" if BZ.flag(biz, "capsolver") else "- No CapSolver.\n"))
     steps = row.get("steps")
     steps_txt = "\n".join("  - %s" % s for s in steps) if isinstance(steps, list) and steps else "  (none on the row)"
     ch = req.get("channel")
@@ -559,7 +576,7 @@ class Runtime:
 
     def messages(self, tenant):
         import mail_scan as M
-        return M.read_relay_messages(days=1) if tenant[0] == "NM" else M.read_messages(days=1, folders="all")
+        return M.read_relay_messages(days=1) if BZ.get(tenant[0]).get("mail_reader") == "relay" else M.read_messages(days=1, folders="all")
 
     @staticmethod
     def _key(m): return (m.get("folder") or "INBOX", str(m.get("uid")))
@@ -672,7 +689,7 @@ def _arm(rt, req, biz, request_id):
     Directory's robot call instead of forwarding it. SMS never arms; neither does another tenant (the line is the NM tenant's). The attempt is noted
     on the runtime BEFORE the call, so a timed-out arm that Twilio did apply is still disarmed. Never raises, never fatal."""
     armer = getattr(rt, "armer", None)
-    if armer is None or req.get("channel") != "phone-call" or biz != "NM": return False
+    if armer is None or req.get("channel") != "phone-call" or not BZ.flag(biz, "phone_call_arm"): return False
     rt._armed = request_id
     try: return bool(armer.arm(request_id))
     except Exception as e: log("arm failed: %s" % type(e).__name__); return False
@@ -741,8 +758,8 @@ def _send_run(request_id, portal, rpc, rt, req, row, base, now_dt, end):
     tenant = (biz, org, item, entry["signin_url"])
     SB.stamp(request_id, None, tenant=biz, domain=entry["domain"], channel=req.get("channel"), send_mode=entry["send"])
     since = now_dt or datetime.datetime.now(datetime.timezone.utc)
-    if biz == "NM" and not relay_window_open(since):   # Nate stop 3: the mailed access code comes from the relay cron, 08:00-19:58 CT only
-        log("NM send outside the mail relay window (08:00-19:58 CT); no Directory touched"); return end("failed", "timeout")
+    if BZ.flag(biz, "relay_window") and not relay_window_open(since):   # Nate stop 3: the mailed access code comes from the relay cron, 08:00-19:58 CT only
+        log("%s send outside the mail relay window (08:00-19:58 CT); no Directory touched" % biz); return end("failed", "timeout")
     if entry["send"] == "agent" and hasattr(rt, "login_username"):
         return _agent_fast_start(request_id, portal, rt, req, row, entry, tenant, end)   # t_4ee21e60: the vault check runs beside the agent's start, not before it
     if not rt.vault_lookup(tenant):

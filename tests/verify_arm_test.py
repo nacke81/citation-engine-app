@@ -256,10 +256,10 @@ anchor = "finally: _disarm(rt, request_id)"
 ns = mutant(anchor, "finally: pass")
 ev = runs_with(ns, "phone-call")
 check("MUTATION: the disarm dropped -> the line stays armed, and the disarm tests would catch it", ("arm", F.RID) in ev and not any(e[0] == "disarm" for e in ev), ev)
-ns = mutant('req.get("channel") != "phone-call" or biz != "NM"', 'biz != "NM"')
+ns = mutant('req.get("channel") != "phone-call" or not BZ.flag(biz, "phone_call_arm")', 'not BZ.flag(biz, "phone_call_arm")')
 ev = runs_with(ns, "sms")
 check("MUTATION: arming for sms -> an arm event on an sms request, which the no-arm test would catch", any(e[0] == "arm" for e in ev), ev)
-ns = mutant('or biz != "NM"', "")
+ns = mutant('or not BZ.flag(biz, "phone_call_arm")', "")
 p = portal("phone-call", F.SCC); rpc = B.VerifyRpc(p); events = []
 rt = ArmRt(F.FakePage(), events, armer=FakeArmer(events), agent_factory=happy(p, rpc, io.StringIO(), {}))
 ns["helper_command"] = lambda: '"C:/fixture/python" "C:/fixture/job/verify_step.py"'

@@ -170,6 +170,40 @@ check("G3 other business's row ids and queue files are locked out (NM id on the 
 check("G3 two intake files for one business (or one row prefix) are refused", bool(raises(lambda: B._build([os.path.join(OK_DIR, "zzt.json"), os.path.join(OK_DIR, "zzt.json")]), B.BusinessError)))
 os.environ.pop("CE_BUSINESSES_EXTRA")
 
+# ---- G2b (QA D2, t_4cf96083): the made-up business's row goes through recheck AND mail_scanner, and resolves with ITS identity ------------------------------------
+os.environ["CE_BUSINESSES_EXTRA"] = OK_DIR
+import cfg
+OTHERS = re.compile(r"birch|alder|testville.{0,12}39999|200 sample|100 example|555.?01(11|01)", re.I)   # the other two businesses' name, street, phones in the test identity (the ZZT city is also Testville: only the NM zip/street/phones are the tell)
+def ztq(rows):
+    p = os.path.join(TMP, "zzt-g2b-queue.json"); json.dump({"canonical": json.load(open(qp))["canonical"], "fix_queue": rows}, open(p, "w")); return p
+asked, recs = [], []
+def plain_g2b(u):
+    asked.append(u)
+    if u.startswith("https://site-example.com/"): return R.Page(200, u, "Home\nPinewick Test Bakery\n41 Nowhere Row\nTestville, TN 39998\n(615) 555-0142\n")
+    return R.Page(200, u, "No results")
+zq = ztq([qrow("zzt-fix-bbb", directory="bbb.org", state="submitted"), qrow("zzt-fix-site", directory="site-example.com", state="submitted", listing_url="https://site-example.com/pinewick-test-bakery")])
+zres = R.recheck(json.load(open(zq)), cfg.IDENT, plain=plain_g2b, chrome=None, use_chrome=False, record=lambda *a, **k: recs.append(a) or {}, today=DAY, write=True, queue_path=zq)
+bbb_asked = [u for u in asked if "bbb.org" in u]
+check("G2b a ZZT row runs through recheck: the BBB search asked for ITS name and city (not NM's, not SCC's)", len(bbb_asked) == 1 and "Pinewick" in bbb_asked[0] and "Testville" in bbb_asked[0] and not OTHERS.search(" ".join(asked)), str(asked))
+by = {r["row"]: r for r in zres}
+check("G2b a ZZT row with a listing page reads against ITS canonical: verdict match, 0 error", by["zzt-fix-site"]["verdict"] == "match" and not by["zzt-fix-site"]["error"], str(by["zzt-fix-site"]))
+check("G2b every write recheck made for the ZZT rows names ZZT (never NM or SCC)", recs and {a[0] for a in recs} == {"ZZT"}, str([a[:3] for a in recs]))
+check("G2b _bk gives the row's own business, queue_biz names ZZT, the identity is built from the intake file (no identity.json entry for it)", R._bk({"id": "zzt-fix-x"}) == {"biz": "ZZT"} and R.queue_biz(json.load(open(zq))) == "ZZT" and "ZZT" not in json.load(open(os.environ["CE_IDENTITY"]))["BIZ"] and cfg.IDENT["BIZ"]["ZZT"]["name"] == "Pinewick Test Bakery")
+ms = R.mail_scanner("ZZT", cfg.IDENT)
+import mail_scan as MS
+check("G2b mail_scanner for ZZT looks for ITS name and reads the default mailbox (no relay: its intake file says nothing about one)", ms.name == "Pinewick Test Bakery" and ms._reader is MS.read_messages, str(ms._reader))
+ms_nm = R.mail_scanner("NM", cfg.IDENT)
+check("G2b control: NM, whose intake file says mail_reader relay, still reads the relay (the key is what decides, not the name)", ms_nm._reader is MS.read_relay_messages and ms_nm.name == "Birch Media")
+two = os.path.join(TMP, "zzt-relay"); os.makedirs(two, exist_ok=True)
+rec_r = dict(json.load(open(GOODF)), code="ZZR", mail_reader="relay", queue={"file": "zzr-fix-queue.json", "env": "CE_ZZR_QUEUE", "row_prefix": "zzr-"}); json.dump(rec_r, open(os.path.join(two, "zzr.json"), "w"))
+os.environ["CE_BUSINESSES_EXTRA"] = OK_DIR + os.pathsep + two
+check("G2b a third business that SAYS mail_reader relay reads the relay with no code change (the key decides)", R.mail_scanner("ZZR", cfg.IDENT)._reader is MS.read_relay_messages and R.mail_scanner("ZZT", cfg.IDENT)._reader is MS.read_messages)
+os.environ["CE_BUSINESSES_EXTRA"] = OK_DIR
+import vault_item as VI, judge as JU
+check("G2b vault: a ZZT item prefix and tenant lock exist from the registry (zzt - ), and a vault_org-less business has no organization (fail closed)", (VI.sync_tenants(), VI.TENANT_PREFIX.get("ZZT") == "zzt - " and "ZZT" not in VI.TENANT_ORG)[1])
+check("G2b judge: the real-business list is the registry (a ZZT cell is scored; no two-value list)", "ZZT" in JU.score({("ZZT", "x.example"): ("found", "u")}, {("ZZT", "x.example"): "found"}, ())["denom"])
+os.environ.pop("CE_BUSINESSES_EXTRA")
+
 # ---- G4 the slice-1 list through the one contract -------------------------------------------------------------------------------------------
 spec = json.load(open(os.path.join(ROOT, "config", "queue_lists", "nm-slice-1.json")))
 nq = mkq("nm-fix-queue.json", [qrow("nm-fix-bbb", directory="bbb.org", state="live")], canonical={"name": "Birch Media", "address": "Testville, TN 37099", "phone": "(615) 555-0100"})

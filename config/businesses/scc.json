@@ -11,5 +11,8 @@
   "activities": true,
   "create_row": false,
   "nate_release": false,
-  "record_existing": true
+  "record_existing": true,
+  "queue_overlay": true,
+  "browser_profile": "build-profile",
+  "browser_port": 9333
 }

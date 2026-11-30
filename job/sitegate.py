@@ -8,6 +8,7 @@ Two processes serialise on an O_EXCL lock file; the gap slot is claimed inside t
 Reads only. Never touches a Directory itself.
 """
 import datetime, json, os, time
+import businesses as BZ
 
 GAP_S = 60
 DAILY_CAP = {"bizapedia.com": 3}   # free searches a day; the site's own quota wall is lower than our habit
@@ -192,7 +193,7 @@ def known_listings(queue=None, runs_dir=None, skip=None):
         v = q.get(key)
         for r in (v if isinstance(v, list) else (v or {}).get("rows", []) if isinstance(v, dict) else []):
             if isinstance(r, dict) and r.get("listing_url") and r.get("directory") and r.get("state") in ("live", "found", "submitted", "pending-verify"):
-                _offer(best, ("SCC", r["directory"]), r["listing_url"], False)
+                _offer(best, (BZ.default_code(), r["directory"]), r["listing_url"], False)
     if runs_dir and os.path.isdir(runs_dir):
         for d in sorted(os.listdir(runs_dir), reverse=True):
             p = os.path.join(runs_dir, d, "rows.jsonl")
@@ -201,7 +202,7 @@ def known_listings(queue=None, runs_dir=None, skip=None):
             for ln in open(p, encoding="utf-8"):
                 try: r = json.loads(ln)
                 except ValueError: continue
-                if r.get("kind") == "dir" and r.get("status") == "found" and r.get("url") and r.get("biz") in ("SCC", "NM"):
+                if r.get("kind") == "dir" and r.get("status") == "found" and r.get("url") and r.get("biz") in BZ.codes():
                     _offer(best, (r["biz"], r["dir"]), r["url"], r.get("method") == "chrome-resolver"); got += 1
             if got: break   # newest run that holds any; older ones are staler
     return {k: v[1] for k, v in best.items()}

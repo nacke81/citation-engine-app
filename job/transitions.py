@@ -33,7 +33,7 @@ import verify_allowlist as AL
 import businesses as B
 
 
-def _resolve_vault_item(directory, items=None, tenant="SCC"):
+def _resolve_vault_item(directory, items=None, tenant=None):
     """t_f31e2490: the build run's own resolver (vault_item.resolve_for_domain). -> item name or None. Never a naming-convention guess."""
     try:
         import vault_item as V
@@ -148,16 +148,43 @@ def proof_problems(proof):
     return bad
 
 
-def check_proof(proof):
+_PHONE_RX = re.compile(r"\(?(\d{3})\)?[\s.\-]*(\d{3})[\s.\-]*(\d{4})")
+_MASKED_RX = re.compile(r"\+?[\d*\u2022][\d*\u2022\s.\-()]{8,16}[\d*\u2022]")
+
+
+def proof_nap_problem(proof_nap, client):
+    """Pure. None when `proof_nap` carries the business's OWN canonical phone and no other phone; else why not (t_4cf96083, QA residual risk: an NM row went live with
+    another business's proof text). The business's phones come from its intake file or its identity entry (job/businesses.py phones_of); none readable = refused."""
+    own = set(B.phones_of(client))
+    if not own: return "no canonical phone is readable for %s, so no proof can be checked against it" % client
+    text = str(proof_nap or "")
+    seen = {"".join(m.groups()) for m in _PHONE_RX.finditer(text)}
+    if seen:
+        if not seen <= own: return "proof_nap carries a phone that is not %s's canonical phone (proof from another business?)" % client
+        return None
+    for m in _MASKED_RX.finditer(text):   # a directory that masks the phone ("+150****0101", t_032083dc): the visible digits must agree with the business's own phone, position by position
+        s = re.sub(r"[^\d*\u2022]", "", m.group(0)).replace("\u2022", "*")
+        if len(s) == 11 and s.startswith("1"): s = s[1:]
+        if len(s) == 10 and sum(c != "*" for c in s) >= 4:
+            if any(all(c == "*" or c == p[i] for i, c in enumerate(s)) for p in own): return None
+            return "proof_nap carries a masked phone that is not %s's canonical phone (proof from another business?)" % client
+    return "proof_nap has no phone"
+
+
+def check_proof(proof, client):
+    """The complete-Proof gate. `client` is required (no default business): the proof_nap must be the row's OWN business's NAP (lesson 2026-11-24)."""
     bad = proof_problems(proof)
     if bad: raise TransitionRefused("live needs complete Proof; missing or invalid: %s" % ", ".join(bad))
+    why = proof_nap_problem(proof["proof_nap"], client)
+    if why: raise TransitionRefused("live needs the row's own business NAP: %s" % why)
     return {k: proof[k] for k in PROOF_FIELDS}
 
 
-def db_proof_by_directory(db=None, client="SCC"):
+def db_proof_by_directory(db=None, client=None):
     """Read-only GET of the Proof columns in ce_directory_status for one business (`client`, default SCC; t_62f64298 v3 Spike): {directory: {5 proof fields}}. None when the sink is off (CE_DIRECTORIES_WRITE=0)."""
     db = db or (D.DirDB() if D.enabled() else None)
     if db is None: return None
+    client = client or B.default_code()
     rows = db.call("GET", "ce_directory_status?biz=eq.%s&owner=eq.%s&select=directory,%s" % (client, D._owner(db), ",".join(PROOF_FIELDS)), None, "return=representation") or []
     return {r["directory"]: {k: r.get(k) for k in PROOF_FIELDS} for r in rows if r.get("directory")}
 
@@ -333,14 +360,20 @@ def set_nap_check(row_id, nap_check, queue_path=None):
     return row
 
 
-def record_proof(row_id, proof, *, queue_path=None, today=None, db=None, client="SCC"):
+def record_proof(row_id, proof, *, client, queue_path=None, today=None, db=None):
     """Proof for a row ALREADY live (backfill, --proof-live). Same validation as the live move; state unchanged; queue row + ce_directory_status. Refuses a non-live row.
-    `client` names the business (a TENANTS key); the queue file and the status row biz both follow it (t_62f64298: business is data, not a hard-coded SCC)."""
+    `client` names the business (a TENANTS key) and has NO default (QA D1, t_9bfea9a1: the SCC default let an NM row id overwrite the real SCC status row). The row's own
+    business (its intake row prefix) is the only source of the status row's biz: a caller that names another business, or a row id or queue file of another
+    business, is refused before any read of the database or any write."""
+    if not client: raise TransitionRefused("record_proof needs the business (client); there is no default")
     path = queue_path or tenant_of(client)["queue_default"]()
+    _tenant_lock(client, row_id, path)   # the id's prefix and the queue file name, before any read
     day = today or datetime.date.today().isoformat()
-    proof = check_proof(proof)
     q = _read(path)
     row = _find(q, row_id)
+    own = B.of_row(row)
+    if own != client: raise TransitionRefused("tenant lock: row %s belongs to %s, the caller said %s; nothing written" % (row_id, own, client))
+    proof = check_proof(proof, own)
     if row.get("state") != "live": raise TransitionRefused("record_proof is for a live row, %s is %s" % (row_id, row.get("state")))
     db = db or (D.DirDB() if D.enabled() else None)
     if db is not None:   # status first: a failed write leaves the queue unchanged and the audit still lists the row
@@ -369,7 +402,7 @@ def mirror_proof(q, db_proof):
     return out
 
 
-def mirror_proof_quiet(q, db=None, client="SCC"):
+def mirror_proof_quiet(q, db=None, client=None):
     """Writer hook: mirror_proof with a lazy read-only GET (only when a live row needs it). Never raises: a DB failure is printed and the queue write goes on."""
     try:
         if not any(r.get("state") == "live" and proof_problems(r.get("proof")) for _k, _kd, rows in _row_lists(q) for r in rows): return []
@@ -384,7 +417,7 @@ def _md5(path):
     with open(path, "rb") as f: return hashlib.md5(f.read()).hexdigest()
 
 
-def mirror_proof_file(path, write=False, today=None, db_proof="fetch", client="SCC"):
+def mirror_proof_file(path, write=False, today=None, db_proof="fetch", client=None):
     """One-shot (--mirror-proof): dry run lists the rows that would be filled; write=True backs the file up, writes atomically, and returns md5 before/after.
     Sink off (db_proof None) = skipped, nothing written. No state change, no DB write."""
     if isinstance(db_proof, str): db_proof = db_proof_by_directory(client=client)
@@ -609,7 +642,7 @@ def record_transition(client, row_id, new_state, evidence_url=None, note=None, *
     if verify_type and not tenant["portal"]:
         raise TransitionRefused("%s has no portal client: no Your turn row can be written for it" % client)
     if new_state == "live" and not refresh_url:   # t_d660babc: the ONE live writer fails closed: no live without complete Proof
-        proof = check_proof(proof)
+        proof = check_proof(proof, client)
     elif proof is not None:
         raise TransitionRefused("proof only applies to a move into live")
     if backoff is not None and (backoff not in BACKOFF_MARKERS or old != new_state or not recheck_due):
@@ -898,7 +931,7 @@ def record_existing(client, domain, *, proof_url=None, proof_nap=None, proof_at=
     if not tenant_of(client)["record_existing"]: raise TransitionRefused("--record-existing is not open for %s (got %r)" % (client, client))
     domain = str(domain or "").strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9\-]*(\.[a-z0-9][a-z0-9\-]*)+", domain): raise TransitionRefused("domain %r is not a bare domain like example.com" % (domain,))
-    proof = check_proof(dict(proof_url=proof_url, proof_nap=proof_nap, proof_at=proof_at, proof_nap_match=proof_nap_match, build_action="existing"))
+    proof = check_proof(dict(proof_url=proof_url, proof_nap=proof_nap, proof_at=proof_at, proof_nap_match=proof_nap_match, build_action="existing"), client)
     if not _host_ok(proof["proof_url"], domain): raise TransitionRefused("proof_url host must be %s or a subdomain of it, got %r" % (domain, proof["proof_url"]))
     t = tenant_of(client)
     path = queue_path or t["queue_default"]()
@@ -945,7 +978,7 @@ def record_existing(client, domain, *, proof_url=None, proof_nap=None, proof_at=
 def main(argv=None):
     import argparse
     a = argparse.ArgumentParser(description="Record a citation state transition (queue + Local SEO + gated Activities)")
-    a.add_argument("--client", default="SCC")
+    a.add_argument("--client", default=B.default_code())
     a.add_argument("--row", default=None)
     a.add_argument("--to", default=None, dest="new_state")
     a.add_argument("--evidence", default=None)
