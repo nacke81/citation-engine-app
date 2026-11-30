@@ -2,27 +2,27 @@
   "domain": "alignable.com",
   "task": "verify",
   "send_is_signup": false,
-  "source": "t_8b8c2650 from run t_05d490a7: signed-in session reached /onboarding/verify with the Verify with SMS/Text button visible, not clicked. Send marked on step 5; CapSolver text dropped (stop on a CAPTCHA, Nate 2026-11-13)",
+  "source": "prod v10 (SCC) read with playbook.py show on 2026-11-30: run t_d2b7da39 (SCC account created, parked on /onboarding/verify before any Verify button)",
   "steps": [
     {
-      "text": "Open the Alignable sign-in page. The account for {login_email} already exists: never use 'Get Started Free' or 'Sign Up' (that makes a duplicate signup).",
-      "url": "https://www.alignable.com/biz_users/sign_in"
+      "url": "https://www.alignable.com/onboarding/verify",
+      "text": "Open the Alignable phone-verify page in the SCC build Chrome tab. The account for {login_email} already exists and the browser session is signed in. Never use 'Sign Up' or 'Get Started Free' (that makes a duplicate signup)."
     },
     {
-      "text": "If the browser session is already signed in, Alignable redirects straight to /onboarding/verify (seen in the NM Chrome profile): go to the last step."
+      "text": "If the page redirects to a sign-in or signup screen (session signed out), STOP and report 'signed out'. Do not use CapSolver, do not request a magic link and do not edit the vault item in a verify run.",
+      "selector": "input[name=phone_number]"
     },
     {
-      "text": "If signed out: type {login_email} in the email box (#biz_user_email). If a CAPTCHA shows, STOP and report needs-human (session expired). Otherwise click 'Next' (#submit). If the next screen offers the vault item {vault_item}, fill from it with the vault helper; otherwise choose the site's own 'email me a login link' option and open the link from the NM relay mail. Never print the link. Signed-out path past 'Next' not walked yet.",
-      "selector": "#biz_user_email"
+      "text": "Type {phone} in the Mobile Phone Number field (input[name=phone_number]) if it is empty. The business line is the client's own mobile.",
+      "selector": "input[name=phone_number]"
     },
     {
-      "text": "After sign-in Alignable lands on /onboarding/verify ('Verify your identity by entering your mobile phone number'). If it lands elsewhere, open https://www.alignable.com/onboarding/verify.",
-      "url": "https://www.alignable.com/onboarding/verify"
+      "send": true,
+      "text": "SEND STEP: click 'Verify with SMS/Text'. This is the only send. Do NOT click 'Verify with Phone Call' or 'Verify Manually'. The code goes by text to the client's phone; the client types it in the portal and the agent enters it on the code screen.",
+      "selector": "button:has-text('Verify with SMS/Text')"
     },
     {
-      "text": "On /onboarding/verify, type {phone} in the phone_number field and click 'Verify with SMS/Text'. The account already exists, so this is only the phone-verify send.",
-      "selector": "input[name=phone_number]",
-      "send": true
+      "text": "Wait on the 'enter your code' screen for the client's code from the portal and enter it there. Stop after the page accepts it: onboarding after verify (business name, website, password via 'Email me a secure link', vault save) belongs to a later build card, not this verify run."
     }
   ]
 }

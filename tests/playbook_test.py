@@ -407,20 +407,38 @@ def send_orders(pr):
     body = pr.split("Steps:\n", 1)[1].split("\nHard rules:", 1)[0]
     pat = re.compile(r"(?i)^(\d+)\. (do the send step|click the send|choose the \w+ option|send the code|resend|click (resend|send))|and send the code|send the code again|click the send button")
     return [l for l in body.split("\n") if pat.search(l)]
-check("12 live Alignable seed: send_is_signup false, exactly one step marked send (step 5), validates", live["send_is_signup"] is False and marks(live["steps"]) == [5] and PB.validate_steps(live["steps"]) and send_err(live["steps"], False) is None)
+check("12 live Alignable seed: send_is_signup false, exactly one step marked send (step 4, prod v10), validates", live["send_is_signup"] is False and marks(live["steps"]) == [4] and PB.validate_steps(live["steps"]) and send_err(live["steps"], False) is None)
 check("12 Alignable sign-in prompt: no account-creation carve-out, sign-in step 1 stays, playbook listed", "create ONE account" not in p_in and "Sign in to the Directory with the vault helper" in p_in and "Directory playbook (version 3" in p_in)
-for nm, pr, n in (("Thumbtack signup", p_sign, 7), ("Alignable sign-in", p_in, 5)):
+for nm, pr, n in (("Thumbtack signup", p_sign, 7), ("Alignable sign-in", p_in, 4)):
     orders = send_orders(pr)
     check("12 %s prompt: exactly ONE send instruction, and it names playbook step %d" % (nm, n), len(orders) == 1 and orders[0].startswith("3. Do the send step (playbook step %d) once." % n), orders)
     check("12 %s prompt: step 4 only records sent: 'already sent the code', no click/choose order, no generic text" % nm,
           "4. Playbook step %d already sent the code. Do NOT click any other send, resend or SMS option after it. Immediately run: " % n in pr and "Click the send button" not in pr and "Choose the sms option" not in pr and "send the code. Immediately" not in pr)
 check("12 Alignable sign-in prompt keeps the hard rule 'No CapSolver' and offers no solver command", "- No CapSolver, no account creation" in p_in and "capsolver_solve" not in p_in)
-check("12 the Alignable seed has NO CapSolver text and says to STOP on a CAPTCHA with needs-human", not re.search(r"(?i)capsolver|recaptcha-v2|solve", live_text) and "If a CAPTCHA shows, STOP and report needs-human (session expired)" in live_text)
+check("12 the Alignable seed (prod v10) never tells the agent to use CapSolver or a magic link, and says STOP on a signed-out redirect", not re.search(r"(?i)recaptcha-v2|capsolver_solve", live_text) and "Do not use CapSolver, do not request a magic link" in live_text and "STOP and report 'signed out'" in live_text)
+# t_c64b8525: the repo seed IS the SCC prod v10 playbook, so a manual `set --file` cannot revert prod to NM's sign-in playbook
+check("12 seed is prod v10: opens /onboarding/verify, SCC placeholders {login_email} and {phone}, send = 'Verify with SMS/Text', no sign-in page step", live["steps"][0].get("url") == "https://www.alignable.com/onboarding/verify" and "{login_email}" in live_text and "{phone}" in live_text and "Verify with SMS/Text" in live["steps"][3]["text"] and "biz_users/sign_in" not in json.dumps(live) and len(live["steps"]) == 5)
 check("12 no-playbook prompt keeps the generic one-send steps (no marked step to name): still exactly one order", len(send_orders(p_none)) == 2 and "4. Choose the sms option and send the code." in p_none)   # generic 3 (click send) + generic 4 (choose): only a stored playbook is the fixed path; a stored one without a mark never launches
 # MUTATIONS
+# t_c64b8525 (b): graded on the RENDERED prompt for an SCC Alignable request (magic-link account, no site password): the session check comes first,
+# before the vault fill, and a pass skips the fill.
+A_TEN_SCC = ("SCC", "Se" + "nior Care Consulting", "SCC - alignable.com", "https://www.alignable.com/")
+def scc_prompt(): return S.build_prompt(F.RID, F.request(channel="sms", client=F.SCC), F.verification(client=F.SCC, directory="alignable.com"), A_ENTRY, A_TEN_SCC, MASK, VALUES["login_email"], playbook=dict(live, version=10, steps=PB.render(live, V2)))
+def step1_of(pr): return "1. " + pr.split("Steps:\n", 1)[1].split("\n1. ", 1)[1].split("\n2. ", 1)[0]
+p_scc = scc_prompt(); sig = "%s stage --request-id %s --name signed_in" % (S.helper_command(), F.RID); step1 = step1_of(p_scc)
+check("12b SCC Alignable prompt: step 1 opens with `stage --name signed_in` and says SKIP the vault fill on exit 0", step1.startswith("1. Check the session first") and sig in step1 and "exits 0" in step1 and "SKIP the vault fill" in step1, step1[:300])
+check("12b SCC Alignable prompt: the session check comes BEFORE any vault-fill instruction", 0 <= step1.index(sig) < step1.index("vault helper") < step1.index("vaultwarden-cli-fill.js"))
+check("12b SCC Alignable prompt: the vault fill is only for a session that did not pass the check", "only if that check did not exit 0" in step1)
+check("12b SCC Alignable prompt: playbook is v10 (opens /onboarding/verify, send = step 4), no sign-in page step", "Directory playbook (version 10" in p_scc and "onboarding/verify" in p_scc and "playbook step 4" in p_scc and "biz_users/sign_in" not in p_scc)
+check("12b the signup carve-out (Thumbtack) is unchanged: no session check, no vault sign-in", not step1_of(p_sign).startswith("1. Check the session first") and "do NOT sign in" in p_sign)
+_sg = S.SIGN_IN_STEP
+S.SIGN_IN_STEP = "1. Sign in to the Directory with the vault helper" + _sg.split("Sign in to the Directory with the vault helper", 1)[1].replace(" only if that check did not exit 0 and the request is still open", "")   # MUTATION: the old always-fill step
+try: step1_old = step1_of(scc_prompt())
+finally: S.SIGN_IN_STEP = _sg
+check("12b MUTATION old always-fill step: the rendered SCC prompt has no session check, so the checks above would fail", not step1_old.startswith("1. Check the session first") and "SKIP the vault fill" not in step1_old)
 gen3 = S.STEP3_SIGNIN.rstrip("\n"); gen4 = ("4. Choose the sms option and send the code. Immediately run: ")
-m3 = p_in.replace("3. Do the send step (playbook step 5) once.", "3. Click the send button.")
-m4 = p_in.replace("4. Playbook step 5 already sent the code. Do NOT click any other send, resend or SMS option after it. Immediately run: ", gen4)
+m3 = p_in.replace("3. Do the send step (playbook step 4) once.", "3. Click the send button.")
+m4 = p_in.replace("4. Playbook step 4 already sent the code. Do NOT click any other send, resend or SMS option after it. Immediately run: ", gen4)
 check("12 MUTATION generic step 3 back on the sign-in path: the one-send check fails", len(send_orders(m3)) != 1 or not send_orders(m3)[0].startswith("3. Do the send step"))
 check("12 MUTATION generic step 4 back on the sign-in path: caught (two send orders)", len(send_orders(m4)) != 1)
 _b = S.STEP4_MARKED; S.STEP4_MARKED = S.STEP4_SIGNIN

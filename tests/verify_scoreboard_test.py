@@ -279,7 +279,7 @@ check("ready fallback: a first signed_in call stamps agent_ready_at", json.load(
 fresh(); p = agent_portal(); adv(70)
 check("ready: refused on a closed/other-client request, nothing stamped", (p.requests[F.RID].update(client_id="not-a-client") or True) and ST.step_stage(F.RID, "ready", p) == ST.REFUSED and not os.path.exists(SB._stage_file(F.RID)))
 pr = S.build_prompt(F.RID, F.request(), F.verification(directory=AGENT_DIR), {"domain": AGENT_DIR, "signin_url": "https://agentdir.example/login"}, ("NM", "o", "i", "u"), MASK, "x@y.example")
-check("prompt: step 0 makes `stage --name ready` the FIRST command, before sign-in", "--name ready" in pr and pr.index("--name ready") < pr.index("1. Sign in"))
+check("prompt: step 0 makes `stage --name ready` the FIRST command, before sign-in", "--name ready" in pr and pr.index("--name ready") < pr.index("1. Check the session first"))
 # summary: cold_s, medians, and the 90 s flag now counts the cold start
 lines4 = []
 m4 = SB.summary([mk("55555555-eeee", "NM", "cylex.us", "agent", 0, 20, 30, 150, 170, 175, 240, 250, 260, ready=130),
