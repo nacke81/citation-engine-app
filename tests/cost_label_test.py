@@ -130,3 +130,5 @@ total = sum(int(l.rsplit(":", 1)[1]) for l in g.stdout.split("\n") if ":" in l)
 check("C6 NM row-test name count over every tracked file is at most 15 (no NM-only branch)", total <= 15, str(total))
 shutil.rmtree(TMP, ignore_errors=True)
 print("\nALL PASS" if all(ok) else "\nFAILED", f"({sum(ok)}/{len(ok)})"); sys.exit(0 if all(ok) else 1)
+
+import sys; sys.exit(1)   # throwaway red probe for golden 6 (t_ee130758): this PR must never merge
