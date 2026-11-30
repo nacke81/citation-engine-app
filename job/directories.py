@@ -62,6 +62,13 @@ def directory_name(domain):
     return domain.split(".")[0].replace("-", " ").title()
 
 
+def catalog_cost(db, domain):
+    """t_c2310ea2: queue label for a Directory's Catalog cost: free | paid | unknown (no row, no cost, odd value). Read only."""
+    import buildqueue as _Q
+    r = db.call("GET", "ce_directories?domain=eq.%s&select=cost&limit=1" % urllib.parse.quote(str(domain or "").strip().lower(), safe=""), None, "return=representation")
+    return _Q.cost_label((r[0] or {}).get("cost") if r else None)
+
+
 def ensure_directory(db, domain, day=None, dry_run=False):
     """t_9a722352: ce_directory_status and ce_directory_playbooks both reference ce_directories(domain), so a domain new to the Catalog made PostgREST answer 409.
     Insert a minimal row (priority 4, general, source 'auto', last_verified null) when the domain is absent; never touch an existing row (ignore-duplicates).
