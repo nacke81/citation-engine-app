@@ -256,7 +256,30 @@ ff = os.path.join(tempfile.mkdtemp(prefix="ce-fl-"), "flags.json"); json.dump({"
 os.environ["CE_DIRECTORY_FLAGS"] = ff
 check("E2 the flag comes from the data file: alignable off, other.example on", not AL.requires_mobile("alignable.com") and AL.requires_mobile("other.example"))
 os.environ.pop("CE_DIRECTORY_FLAGS")
-check("E2 the shipped data file sets alignable.com", AL.requires_mobile("alignable.com") and AL.directory_flags("alignable.com").get("phone_verify_requires_mobile") is True)
+check("E2 the shipped data file lists NM (not SCC) for alignable.com", AL.requires_mobile("alignable.com", "NM") and not AL.requires_mobile("alignable.com", "SCC") and AL.directory_flags("alignable.com").get("phone_verify_requires_mobile") == ["NM"], AL.directory_flags("alignable.com"))
+# E3 t_c64b8525: the flag is per business. SCC's number is a mobile, NM's is Twilio VoIP. Rule is data; a control proves the legacy global `true` still flags everyone.
+def park_as(biz, domain, vt, rid):
+    p = nm_queue([nm_row(rid, domain, "created-unlisted")]); fp = Fake()
+    r = T.record_transition(biz, rid, "needs-human", None, "n", queue_path=p, today=DAY, portal=fp, verify_type=vt, observation=YO.obs(vt, DAY), allowlist_path=LOCAL, vault_item="%s - x" % biz)
+    return r, fp
+for vt in ("phone-call", "sms"):
+    r, fp = park_as("NM", "alignable.com", vt, "nm-create-e3n")
+    check("E3 NM alignable %s park is still rewritten to id-check (Twilio VoIP)" % vt, r.get("mobile_only_rewrite") is True and fp.posts("citation_verification")[0][2][0]["verification_type"] == "id-check", r.get("mobile_only_rewrite"))
+    r, fp = park_as("SCC", "alignable.com", vt, "scc-create-e3s")
+    vp = fp.posts("citation_verification")
+    check("E3 SCC alignable %s park is NOT rewritten: stays %s, a Verify Now row" % (vt, vt), r.get("mobile_only_rewrite") is False and len(vp) == 1 and vp[0][2][0]["verification_type"] == vt, (r.get("mobile_only_rewrite"), [c[2] for c in vp]))
+    check("E3 SCC alignable %s park adds the allowlist entry (Verify Now works)" % vt, bool(r["allowlist"] and r["allowlist"]["added"]), r["allowlist"])
+flags_dir = tempfile.mkdtemp(prefix="ce-fl3-")
+def flagfile(value, name):
+    f = os.path.join(flags_dir, name); json.dump({"directories": {"alignable.com": {"phone_verify_requires_mobile": value}}}, open(f, "w")); return f
+check("E3 data-only: a list names the businesses; another business, no business or an empty list is not flagged", AL.requires_mobile("alignable.com", "NM", flagfile(["NM"], "a.json")) and not AL.requires_mobile("alignable.com", "SCC", flagfile(["NM"], "a.json")) and not AL.requires_mobile("alignable.com", None, flagfile(["NM"], "a.json")) and not AL.requires_mobile("alignable.com", "NM", flagfile([], "b.json")))
+check("E3 control: the legacy global `true` flags every business (what the shipped file used to say)", AL.requires_mobile("alignable.com", "SCC", flagfile(True, "c.json")) and AL.requires_mobile("alignable.com", "NM", flagfile(True, "c.json")))
+os.environ["CE_DIRECTORY_FLAGS"] = flagfile(True, "c.json")
+r, fp = park_as("SCC", "alignable.com", "sms", "scc-create-e3m")
+check("E3 MUTATION global flag restored in the data file: the SCC park is rewritten to id-check again (the SCC test above goes red)", r.get("mobile_only_rewrite") is True)
+os.environ.pop("CE_DIRECTORY_FLAGS")
+r, fp = park_as("SCC", "alignable.com", "sms", "scc-create-e3r")
+check("E3 after the control the shipped data file leaves SCC alone again", r.get("mobile_only_rewrite") is False)
 src = open(os.path.join(ROOT, "job", "transitions.py"), encoding="utf-8").read() + open(os.path.join(ROOT, "job", "verify_allowlist.py"), encoding="utf-8").read()
 import re as _re
 check("E2 no job code names a flagged directory as a literal domain", not _re.search(r"[\"']alignable\.com[\"']", src))

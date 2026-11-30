@@ -597,7 +597,7 @@ def record_transition(client, row_id, new_state, evidence_url=None, note=None, *
             except Exception as e: raise TransitionRefused("Your turn gate: could not read the Directory DB row for %s (%s); fail closed" % (row["directory"], type(e).__name__))
         problems = YT.check_your_turn(row["directory"], verify_type, observation, dir_row, day)
         if problems: raise TransitionRefused("Your turn gate refused %s: %s" % (row["directory"], "; ".join(problems)))
-    mobile_only = bool(verify_type in AL.AUTO_TYPES and AL.requires_mobile(row["directory"]))
+    mobile_only = bool(verify_type in AL.AUTO_TYPES and AL.requires_mobile(row["directory"], client))
     if mobile_only:   # t_2211682c: the Directory refuses VoIP numbers (Alignable), so "Call me now" can never work. Park the self-serve ask instead; no Verify Now row, no allowlist add.
         if signin_url is not None:
             try: directory_url = directory_url or AL.check_signin_url(row["directory"], signin_url)

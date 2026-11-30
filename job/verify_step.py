@@ -7,6 +7,7 @@ process reads it from the portal env pointer, the agent only sees stdout and the
   python job/verify_step.py code   --request-id X [--wait-s 540]               waits up to --wait-s (max 540) per call, prints the code ONLY on stdout
   python job/verify_step.py result --request-id X --outcome accepted|rejected  the Directory accepted or rejected the typed code
   python job/verify_step.py stage  --request-id X --name signed_in             scoreboard: the sign-in just finished (before the send)
+  python job/verify_step.py probe  --request-id X --name session                   read-only session check, run BEFORE the vault fill: exit 0 ONLY when the page reads signed in; 7 signed out; 8 page unreadable. Never stamps, never fails the request (a CAPTCHA still closes it, 5)
   python job/verify_step.py note   --request-id X --text "..."                     one line: what in the playbook was wrong (no values; max 400 chars)
   python job/verify_step.py trace  --request-id X --action goto|click|fill|press --url U [--selector S]   one step before the send (promotion trace)
 
@@ -33,6 +34,7 @@ LIVE_STATUSES = ("code_sent", "checking")
 POLL_EVERY_S = 10
 POLL_MAX_S = B.POLL_MAX_S
 OK, BAD_ARGS, SUPERSEDED, EXPIRED, REFUSED, NO_CODE_YET = 0, 2, 3, 4, 5, 6
+SIGNED_OUT_PROBE, UNREADABLE_PROBE = 7, 8   # t_c64b8525: probe-only exits; the request stays open on both
 WAIT_MAX_S = 540        # per call; the agent's Hermes terminal allows 600 s in the foreground and kills anything longer
 WAIT_DEFAULT_S = 540
 
@@ -344,6 +346,23 @@ def step_stage(request_id, name, portal, now_dt=None, rpc=None):
     return OK
 
 
+def step_probe(request_id, name, portal, rpc=None):
+    """t_c64b8525: read-only session check for the sign-in step. Exit 0 ONLY when the page classifies signed_in. Signed out -> 7 and unreadable -> 8,
+    both leave the request open (no stamp, no fail post) so the agent can do the vault fill. A CAPTCHA closes the request, same as the pre-flight (5)."""
+    if name != "session": return BAD_ARGS
+    req, _row = _claimed(portal, request_id, ("starting",))
+    if not req: return REFUSED
+    page, signup = VE.request_page(portal, request_id)
+    VE.save(request_id, "probe", page)
+    verdict = VE.classify(page, signup)
+    if verdict == "captcha":
+        log("probe stop for %s: captcha" % request_id)
+        step_fail(request_id, "captcha", STOP_TEXT["captcha"], portal, rpc or B.VerifyRpc(portal)); return REFUSED
+    if verdict == "signed_in": return OK
+    if verdict == "signed_out": log("probe: signed out (request left open)"); return SIGNED_OUT_PROBE
+    log("probe: the page could not be read (request left open)"); return UNREADABLE_PROBE
+
+
 def step_watch(request_id, portal, rpc, now_dt=None, sleep=time.sleep, now=time.time, wait_s=WATCH_S):
     """t_761c9558: run right AFTER the send click (a CDP click included). Stamps send_clicked_at, saves the page at once (after_send), then reads it every
     WATCH_POLL_S for up to wait_s. A code box = exit 0 (go on to `sent`). A CAPTCHA = failed/captcha. Still 'Loading' with no code box at the end = failed/
@@ -457,9 +476,10 @@ def _closed_by_portal(portal, request_id):
 def main(argv=None, portal=None, rpc=None, out=None):
     a = argparse.ArgumentParser(description="Verify Now agent helper")
     sub = a.add_subparsers(dest="cmd", required=True)
-    for name in ("arm", "sent", "code", "result", "stage", "trace", "note", "fail", "watch"):
+    for name in ("arm", "sent", "code", "result", "stage", "probe", "trace", "note", "fail", "watch"):
         s = sub.add_parser(name); s.add_argument("--request-id", required=True)
         if name == "stage": s.add_argument("--name", required=True, choices=tuple(STAGE_NAMES))
+        if name == "probe": s.add_argument("--name", required=True, choices=("session",))
         if name == "trace":
             s.add_argument("--action", required=True, choices=TRACE_ACTIONS); s.add_argument("--url", required=True); s.add_argument("--selector", default="")
         if name == "note": s.add_argument("--text", required=True)
@@ -483,6 +503,7 @@ def main(argv=None, portal=None, rpc=None, out=None):
     if n.cmd == "sent": return step_sent(n.request_id, n.masked, portal, rpc, evidence=n.evidence)
     if n.cmd == "fail": return step_fail(n.request_id, n.reason, n.evidence, portal, rpc)
     if n.cmd == "stage": return step_stage(n.request_id, n.name, portal, rpc=rpc)
+    if n.cmd == "probe": return step_probe(n.request_id, n.name, portal, rpc=rpc)
     if n.cmd == "note": return step_note(n.request_id, n.text, portal)
     if n.cmd == "trace": return step_trace(n.request_id, n.action, n.url, n.selector, portal)
     if n.cmd == "code": return step_code(n.request_id, portal, rpc, out, wait_s=n.wait_s)

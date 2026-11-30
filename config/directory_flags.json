@@ -1,6 +1,6 @@
 {
-  "_comment": "Per-Directory flags (data, not code). phone_verify_requires_mobile: the Directory refuses VoIP numbers for phone and SMS verification (Alignable: 'The number entered is not a mobile phone'; our line is Twilio). A sms/phone-call park there is written as the self-serve id-check ask (steps + directory_url), never a Verify Now row. t_2211682c",
+  "_comment": "Per-Directory, per-business flags (data, not code). phone_verify_requires_mobile: the businesses whose line the Directory refuses as VoIP for phone and SMS verification (Alignable: 'The number entered is not a mobile phone'; NM's line is Twilio, SCC's is a mobile, so SCC is not listed; legacy true = every business). A sms/phone-call park there for a listed business is written as the self-serve id-check ask (steps + directory_url), never a Verify Now row. t_2211682c, t_c64b8525",
   "directories": {
-    "alignable.com": { "phone_verify_requires_mobile": true }
+    "alignable.com": { "phone_verify_requires_mobile": ["NM"] }
   }
 }

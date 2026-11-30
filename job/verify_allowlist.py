@@ -128,9 +128,12 @@ def directory_flags(directory, path=None):
     return {}
 
 
-def requires_mobile(directory, path=None):
-    """The Directory refuses VoIP numbers for phone/SMS verification (Alignable): a sms/phone-call park there is never a Verify Now row."""
-    return directory_flags(directory, path).get("phone_verify_requires_mobile") is True
+def requires_mobile(directory, client=None, path=None):
+    """The Directory refuses VoIP numbers for phone/SMS verification (Alignable) FOR THIS BUSINESS: a sms/phone-call park there is never a Verify Now row.
+    The flag is a list of business ids in the data file (their line is VoIP); legacy `true` means every business. Never a branch on an id in code (t_c64b8525)."""
+    v = directory_flags(directory, path).get("phone_verify_requires_mobile")
+    if v is True: return True
+    return isinstance(v, list) and client is not None and client in v
 
 
 MOBILE_ONLY_STEPS = (
