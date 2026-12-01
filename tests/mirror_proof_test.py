@@ -107,7 +107,7 @@ check("M2 a failing status read is printed and the transition still lands", by_i
 
 # ---- M3 other writers ------------------------------------------------------------------------------------------------------------------------
 p = write_q(queue_rows()); db = StubDB(db_map())
-T.record_proof("complete", good("complete-queue"), queue_path=p, today=DAY, db=db)   # a live row, proof already complete: the writer still fills its neighbours
+T.record_proof("complete", good("complete-queue"), queue_path=p, today=DAY, db=db, client="SCC")   # a live row, proof already complete: the writer still fills its neighbours
 b = by_id(rd(p))
 check("M3 record_proof writer fills the neighbours too", b["nokey"]["proof"] == good("nokey-db") and b["complete"]["proof"] == good("complete-queue"))
 SEEDDIRS = []

@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "job"))
 os.environ["CE_DIRECTORIES_WRITE"] = "0"
 import os as _fo; _fo.environ["CE_PORTAL_ENV"] = _fo.path.join(_fo.path.dirname(_fo.path.abspath(__file__)), "no-such-portal.env")  # t_2ddc7067: fail closed, never the prod portal
-import nm_transitions as NM
+import transitions as NM
 import transitions as T
 import os as _fo; _fo.environ["CE_PORTAL_ENV"] = _fo.path.join(_fo.path.dirname(_fo.path.abspath(__file__)), "no-such-portal.env")  # t_2ddc7067: fail closed, never the prod portal
 import portal as P
@@ -80,9 +80,9 @@ def r1_checks(p, outs):
 p, outs = fifty_five()
 for n, c, *d in r1_checks(p, outs): check(n, c, *(str(x) for x in d))
 
-# M2 real source mutations: compile the shipped nm_transitions.py with edits into a fresh module; the scenarios must catch each
+# M2 real source mutations: compile the shipped transitions.py with edits into a fresh module; the scenarios must catch each
 import types
-NM_PATH = os.path.join(HERE, "..", "job", "nm_transitions.py")
+NM_PATH = os.path.join(HERE, "..", "job", "transitions.py")
 NM_SRC = open(NM_PATH, encoding="utf-8").read()
 def mutated(*edits):
     src = NM_SRC

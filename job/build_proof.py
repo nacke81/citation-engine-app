@@ -3,6 +3,7 @@ Loads homepage + search page of 6 Directories through build_chrome. No click, no
 for the search URL. Writes <out>/proof.json and one screenshot per page. Classification: loads | challenge | 403 | error.
   python job/build_proof.py <out_dir>
 """
+import businesses as BZ
 import os, sys, json, re, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # build_chrome / owned_chrome are Windows-only (ctypes.WinDLL): imported inside main() so the guard helpers import on any OS (CI is Linux)
@@ -43,7 +44,7 @@ def main(out, guard=None):
         pg = ctx.new_page()
         ua = pg.evaluate("navigator.userAgent"); wd = pg.evaluate("navigator.webdriver")
         for d in SITES:
-            for kind, url in (("home", "https://www.%s/" % d), ("search", cfg.search_url(d, "SCC"))):
+            for kind, url in (("home", "https://www.%s/" % d), ("search", cfg.search_url(d, BZ.default_code()))):
                 status = None; err = None; refused = None
                 try:
                     status, refused = guarded_goto(pg, guard, d, url)

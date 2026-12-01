@@ -7,6 +7,7 @@ For each one the record permalink is resolved from the saved matched page's link
 No login, no signup, no claim, no submit. A wall (403) or a page that does not load gives unknown. Evidence holds page text and URL, no NAP.
 The queue is only rewritten with --write-queue; state and mike_approval are never touched.
 """
+import businesses as BZ
 import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,11 +38,12 @@ def chrome_reader():
     return getter, close
 
 
-def read_all(checks, pages, ident, getter=None, day=None, biz="SCC", rendered=False):
+def read_all(checks, pages, ident, getter=None, day=None, biz=None, rendered=False):
     """-> {directory: {url, http, claim_status, claim_evidence}} for the found rows of one business."""
     links = {(p["biz"], p["directory"]): (p["url"], p.get("links") or []) for p in pages or [] if not p.get("hardneg")}
-    name = ident["BIZ"][biz]["name"]
-    phones = ident["BIZ"][biz].get("phones") or ()
+    biz = BZ.need(biz, "claim_reread.read_all")
+    name = BZ.biz_ident(ident, biz)["name"]
+    phones = BZ.biz_ident(ident, biz).get("phones") or ()
     out = {}
     for c in checks:
         if c.get("biz") != biz or c.get("result") != "found":
@@ -71,11 +73,11 @@ def main(argv):
     if "--chrome" in argv:     # the engine's own Chrome, rendered text: needed for the 403 and JS Directories
         getter, close = chrome_reader()
         try:
-            res = read_all(checks, pages, IDENT, getter=getter, rendered=True)
+            res = read_all(checks, pages, IDENT, getter=getter, rendered=True, biz=BZ.default_code())
         finally:
             close()
     else:
-        res = read_all(checks, pages, IDENT)
+        res = read_all(checks, pages, IDENT, biz=BZ.default_code())
     if arg("--out"):
         json.dump(res, open(arg("--out"), "w", encoding="utf-8"), indent=1)
     for d, r in sorted(res.items()):

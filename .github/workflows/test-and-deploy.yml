@@ -19,6 +19,15 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:   # a throwaway Postgres for tests/businesses_migration_test.py only: never the prod project
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: cetest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -101,6 +110,17 @@ jobs:
         run: python tests/moz_test.py
       - name: Unknown cost is not free (label table, submit fence, relabel, create rows route as creates)
         run: python tests/cost_label_test.py
+      - name: Business is data (one queue contract, a made-up business queue to proof with 0 code edits, negative controls, NM queue loads with 0 rows changed)
+        run: python tests/business_data_test.py
+      - name: QA D2 wider grep, no literal business-code branch in job/ (allowed exceptions listed with reasons)
+        run: python tests/biz_branch_grep_test.py
+      - name: QA D1 + R1, record_proof has no default business and a live move needs the row's own business NAP
+        run: python tests/tenant_proof_test.py
+      - name: Migration 020 on a real Postgres (business row replaces the biz CHECK; existing rows survive; rollback)
+        run: python tests/businesses_migration_test.py
+        env:
+          CE_PG_PSQL: psql -h localhost -U postgres
+          PGPASSWORD: cetest
       - name: Catalog helpers (paid-row cost + period, dead flag) and migration 004
         run: python tests/catalog_test.py
       - name: Hotfrog playbook (network, browser and mailbox mocked)

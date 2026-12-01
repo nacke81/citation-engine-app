@@ -1,6 +1,6 @@
 """CE v3 Spike golden checks (kanban t_62f64298). Run: python tests/spike_nm_test.py (CI). No network, no browser, no portal, no prod DB.
 
-  S1 branch count gate: the NM-only branch names appear in at most 15 lines in the 5 known job files and nowhere else (planted-branch negative control)
+  S1 branch count gate: the NM-only branch names appear nowhere (slice 1 target 0, was 15 in 5 files; planted-branch negative controls)
   S2 fence: submit_row refuses a paid row or a needs_code row with no matching approval; paid stays refused even with one; one negative control passes
   S3 proof writer is business-agnostic: record_proof / db_proof_by_directory / mirror take the business (NM posts biz NM, SCC default unchanged,
      no cross-business copy), with a source mutation that a hard-coded SCC fails
@@ -33,7 +33,7 @@ def raises(fn, exc):
 
 # ---- S1 branch count gate -------------------------------------------------------------------------------------------------------------------
 NAMES = re.compile("is_" + "nm_row|NM_ROW" + "_PREFIX")
-BASELINE = {"job/build_runner.py": 2, "job/buildqueue.py": 8, "job/nm_transitions.py": 2, "job/recheck.py": 1, "job/release.py": 2}   # main at 8af12eb: 15 hits, 5 files
+BASELINE = {}   # v3 slice 1: the two names are gone from every file (15 hits in 5 files on main at 8af12eb and at ee4ce37); the allowed count is now 0
 SKIP = {".git", "node_modules", "vendor", "__pycache__"}
 
 def hits(root):
@@ -49,16 +49,16 @@ def hits(root):
     return out
 
 def gate(h):
-    """True when no file is outside the baseline and none has more hits than the baseline, and the total is at most 15."""
-    return sum(h.values()) <= 15 and all(f in BASELINE and n <= BASELINE[f] for f, n in h.items())
+    """True only when the names appear nowhere (slice 1 target: 0 hits; was at most 15 in the 5 files of the old baseline)."""
+    return sum(h.values()) == 0 and all(f in BASELINE and n <= BASELINE[f] for f, n in h.items())
 
 h = hits(ROOT)
-check("S1 NM-branch names: at most 15 lines, only in the 5 known job files, none above its main count", gate(h), json.dumps(h, sort_keys=True))
+check("S1 NM-branch names: 0 lines in every tracked-type file (slice 1: was 15 in 5 files)", gate(h), json.dumps(h, sort_keys=True))
 plant = tempfile.mkdtemp()
 os.makedirs(os.path.join(plant, "job")); open(os.path.join(plant, "job", "new_side_path.py"), "w").write("if Q." + "is_nm" + "_row(row): pass\n")
 check("S1 negative control: a new NM branch in a new file is counted and the gate refuses it", gate(hits(plant)) is False and hits(plant) == {"job/new_side_path.py": 1}, str(hits(plant)))
 open(os.path.join(plant, "job", "buildqueue.py"), "w").write("\n".join("x = Q." + "is_nm" + "_row(r)" for _ in range(9)) + "\n")
-check("S1 negative control: a 9th hit in a known file (8 on main) is refused", gate({"job/buildqueue.py": 9}) is False and gate({"job/buildqueue.py": 8}) is True)
+check("S1 negative control: one hit in an old home file is refused too; an empty tree passes", gate({"job/buildqueue.py": 1}) is False and gate({}) is True)
 
 # ---- S2 fence -------------------------------------------------------------------------------------------------------------------------------
 def login(item): return {"u": "x", "p": "y"}   # a placeholder getter; the fence must refuse before it matters
@@ -79,7 +79,7 @@ res = Q.submit_row(fence_row(needs_code=True, mike_approval=GO("r-fence")), logi
 check("S2 needs_code true WITH Mike's per-row go is the one allowed path", res["id"] == "r-fence")
 
 # ---- S3 proof writer is business-agnostic ----------------------------------------------------------------------------------------------------
-GOOD = {"proof_url": "https://dir.example/biz/1", "proof_nap": "Birch Media | Testville, TN 37099 | (615) 555-0100", "proof_at": "2026-11-24T20:00:00Z", "proof_nap_match": True, "build_action": "new"}
+GOOD = {"proof_url": "https://dir.example/biz/1", "proof_nap": "Birch Media | Testville, TN 37099 | (615) 555-0111", "proof_at": "2026-11-24T20:00:00Z", "proof_nap_match": True, "build_action": "new"}
 
 class FakeDB:
     owner = "owner-1"
@@ -99,17 +99,17 @@ def qrow(rid="x-1", state="live", directory="dir.example", **kw):
     r = {"id": rid, "directory": directory, "state": state, "history": []}; r.update(kw); return r
 def status_posts(db): return [c[2][0] for c in db.calls if c[0] == "POST" and "ce_directory_status" in c[1]]
 
-db = FakeDB(); p = make_q([qrow()])
-T.record_proof("x-1", GOOD, queue_path=p, today="2026-11-24", db=db, client="NM")
+db = FakeDB(); p = make_q([qrow("nm-x-1")], "nm-fix-queue.json")
+T.record_proof("nm-x-1", GOOD, queue_path=p, today="2026-11-24", db=db, client="NM")
 st = status_posts(db)
-check("S3 record_proof(client=NM) posts ONE status row with biz NM, queue_state live, row id and the 5 proof fields", len(st) == 1 and st[0]["biz"] == "NM" and st[0]["queue_state"] == "live" and st[0]["queue_row_id"] == "x-1" and all(st[0][k] == GOOD[k] for k in T.PROOF_FIELDS), str(st))
+check("S3 record_proof(client=NM) posts ONE status row with biz NM, queue_state live, row id and the 5 proof fields", len(st) == 1 and st[0]["biz"] == "NM" and st[0]["queue_state"] == "live" and st[0]["queue_row_id"] == "nm-x-1" and all(st[0][k] == GOOD[k] for k in T.PROOF_FIELDS), str(st))
 db = FakeDB(); p = make_q([qrow()])
-T.record_proof("x-1", GOOD, queue_path=p, today="2026-11-24", db=db)
-check("S3 record_proof default is unchanged: biz SCC", [s["biz"] for s in status_posts(db)] == ["SCC"])
-check("S3 record_proof refuses a row that is not live, for NM too, before any DB call", raises(lambda: T.record_proof("x-1", GOOD, queue_path=make_q([qrow(state="submitted")]), db=(lambda d: d)(FakeDB()), client="NM"), T.TransitionRefused))
-db = FakeDB(); p = make_q([qrow()])
-check("S3 record_proof refuses an incomplete proof, for NM too; the queue and the DB stay untouched", raises(lambda: T.record_proof("x-1", dict(GOOD, proof_nap_match=False), queue_path=p, db=db, client="NM"), T.TransitionRefused) and not db.calls and "proof" not in json.load(open(p))["fix_queue"][0])
-db = FakeDB(); T.db_proof_by_directory(db, client="NM"); T.db_proof_by_directory(db)
+T.record_proof("x-1", dict(GOOD, proof_nap="Alder Care | 100 Example | (502) 555-0101"), queue_path=p, today="2026-11-24", db=db, client="SCC")
+check("S3 record_proof(client=SCC) posts biz SCC", [s["biz"] for s in status_posts(db)] == ["SCC"])
+check("S3 record_proof refuses a row that is not live, for NM too, before any DB call", raises(lambda: T.record_proof("nm-x-1", GOOD, queue_path=make_q([qrow("nm-x-1", state="submitted")], "nm-fix-queue.json"), db=(lambda d: d)(FakeDB()), client="NM"), T.TransitionRefused))
+db = FakeDB(); p = make_q([qrow("nm-x-1")], "nm-fix-queue.json")
+check("S3 record_proof refuses an incomplete proof, for NM too; the queue and the DB stay untouched", raises(lambda: T.record_proof("nm-x-1", dict(GOOD, proof_nap_match=False), queue_path=p, db=db, client="NM"), T.TransitionRefused) and not db.calls and "proof" not in json.load(open(p))["fix_queue"][0])
+db = FakeDB(); T.db_proof_by_directory(db, client="NM"); T.db_proof_by_directory(db, client="SCC")
 check("S3 db_proof_by_directory reads the business it is asked for (NM, then the SCC default)", "biz=eq.NM" in db.calls[0][1] and "biz=eq.SCC" in db.calls[1][1], str([c[1][:60] for c in db.calls]))
 # no cross-business copy: a live NM row with no proof, and a complete SCC proof for the SAME domain in the status table
 scc_row = dict({"biz": "SCC", "directory": "dir.example"}, **GOOD)

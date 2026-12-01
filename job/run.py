@@ -23,6 +23,7 @@ os.environ.setdefault("CE_ROWS", os.path.join(RUN_DIR, "rows.jsonl"))
 os.environ.setdefault("CE_SHOTS", os.path.join(RUN_DIR, "shots"))
 
 import judge, fixlist  # noqa: E402
+import businesses as BZ  # noqa: E402
 from cfg import DIRS, IDENT  # noqa: E402
 
 
@@ -273,7 +274,7 @@ def main():
     guards = dict(hard_negative=judge.hard_negative_ok(rows, IDENT["HARDNEG_ID"]), made_up_zero=judge.made_up_ok(comb), blocked_ok=judge.blocked_ok(comb, rows))
     truth = judge.load_truth(IDENT["TRUTH_MD"]) if os.path.exists(IDENT.get("TRUTH_MD", "")) else {}
     sc = judge.score(comb, truth, unsearch) if truth else None
-    n = {b: dict({k: sum(1 for c in checks if c["biz"] == b and c["result"] == k) for k in ("found", "absent", "couldnt_check", "unsearchable")}, label=IDENT["LABEL"][b]) for b in ("SCC", "NM")}
+    n = {b: dict({k: sum(1 for c in checks if c["biz"] == b and c["result"] == k) for k in ("found", "absent", "couldnt_check", "unsearchable")}, label=IDENT["LABEL"][b]) for b in BZ.codes()}
     summary = dict(window_count=wc, guards=guards, counts=n, score=({"hits": sc["hits"], "denom": sc["denom"], "bar": sc["bar"],
                    "false_absent": [list(k) for k in sc["false_absent"]], "wrong_business": [list(k) for k in sc["wrong_business"]]} if sc else None))
     # local artifacts: the decisive real pages (real NAP, stays on this PC, input for scrubbed fixtures) + the summary
@@ -282,7 +283,7 @@ def main():
         pu = c.get("_page")
         if c["result"] == "found" and texts.get(pu): pages.append(dict(biz=c["biz"], directory=c["directory"], url=pu, text=texts[pu], links=[l for l in linkmap.get(pu, []) if l.get("text") or l.get("aria")][:200]))
     for r in rows:
-        if r.get("kind") == "hardneg" and texts.get(r.get("url")): pages.append(dict(biz="SCC", directory=r["dir"], url=r["url"], text=texts[r["url"]], hardneg=True))
+        if r.get("kind") == "hardneg" and texts.get(r.get("url")): pages.append(dict(biz=BZ.default_code(), directory=r["dir"], url=r["url"], text=texts[r["url"]], hardneg=True))
     json.dump(pages, open(os.path.join(RUN_DIR, "pages.local.json"), "w", encoding="utf-8"))
     json.dump(summary, open(os.path.join(RUN_DIR, "summary.json"), "w"), indent=1)
     print("SUMMARY", json.dumps(summary), flush=True)
@@ -409,7 +410,7 @@ def buildrows_step(checks, day, db=None, path=None):
             import directories as D
             db = D.DirDB()
         dirs, status, _old = BR.load_db_inputs(db)
-        scc = [c for c in checks if c.get("biz") == "SCC"]
+        scc = [c for c in checks if c.get("biz") == BZ.default_code()]
         rep, bak = BR.apply_file(path or buildqueue.QUEUE_PATH, dirs, status, scc, day, db_proof=BR.db_proof_or_none(db))
         print("BUILDROWS OK", json.dumps(rep), bak or "no change", flush=True)
         return True

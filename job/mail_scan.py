@@ -8,6 +8,7 @@ row | mail found (date + subject) | URL.
 
 find_approval() is pure: hand it message dicts and it needs no network.
 """
+import businesses as BZ
 import email, email.utils, html, imaplib, json, os, re, sys, datetime
 import buildqueue as Q
 from email.header import decode_header, make_header
@@ -443,13 +444,22 @@ def read_relay_messages(path=None, days=30, now=None, **_ignored):
     return out
 
 
+def reader_for(code):
+    """The mail reader a business's intake file names (`mail_reader`), looked up at call time; None when it names none. NEVER a default: a business
+    with no key reads no mailbox (t_53e7125a, QA round 2: it used to fall back to the shared listings@ inbox)."""
+    return {"relay": read_relay_messages, "listings": read_messages}.get(BZ.get(code).get("mail_reader"))
+
+
 class MailScanner:
     """recheck's mail source: reads the mailbox ONCE (lazily), then answers find(directory) from memory. A mailbox that cannot be read is reported once and
     answers None, so a recheck run never fails on mail. messages= injects fixtures."""
     def __init__(self, messages=None, reader=None, name=None, log=print):
-        self._msgs, self._reader, self.name, self.log, self.error = messages, reader or read_messages, name, log, None
+        self._msgs, self._reader, self.name, self.log, self.error = messages, reader, name, log, None   # no `reader or read_messages`: no reader = no read (t_53e7125a)
 
     def messages(self):
+        if self._msgs is None and self._reader is None:   # t_53e7125a: fail closed, say why, read nothing
+            self._msgs, self.error = [], "no mail_reader configured for %s" % (self.name or "this business")
+            self.log("mail scan skipped: %s" % self.error)
         if self._msgs is None:
             try: self._msgs = self._reader()
             except Exception as e:
@@ -505,6 +515,9 @@ def _main(argv=None):
     a.add_argument("--verify-link", action="store_true", help="print the newest email-verification link / code per --directory (terminal only; never stored)")
     a.add_argument("--mailbox", choices=("listings", "nm-relay"), default="listings", help="nm-relay = the file nm_listings_relay.py fills from mail to the NM listings alias (no IMAP)")
     n = a.parse_args(argv)
+    want = "relay" if n.mailbox == "nm-relay" else "listings"   # t_53e7125a: a mailbox is read only for a business whose intake file names it
+    if not any(BZ.get(c).get("mail_reader") == want for c in ([BZ.default_code()] if want == "listings" else BZ.codes())):
+        print("mail scan refused: no business has mail_reader %s (--mailbox %s); no mailbox read" % (want, n.mailbox), file=sys.stderr); return 2
     global read_messages, _OPEN_DOMAINS, _QUEUE_DIRS   # noqa
     _OPEN_DOMAINS = n.mailbox == "nm-relay"   # reset every call: only the NM relay opens the directory list
     q_rows = None
@@ -530,7 +543,7 @@ def _main(argv=None):
     selected, skipped = select_rows(q_rows if q_rows is not None else Q.load_all_rows(n.queue), wanted, today, historical=n.historical)
     rows = [(r["id"], r["directory"]) for r in selected]
     from cfg import IDENT
-    sc = MailScanner(reader=lambda: read_messages(days=n.days, folders=n.folders), name=IDENT["BIZ"]["NM" if n.mailbox == "nm-relay" else "SCC"]["name"])
+    sc = MailScanner(reader=lambda: read_messages(days=n.days, folders=n.folders), name=BZ.biz_ident(IDENT, next((c for c in BZ.codes() if BZ.get(c).get("mail_reader") == "relay"), BZ.default_code()) if n.mailbox == "nm-relay" else BZ.default_code())["name"])
     print(report(rows, sc))
     print("scan: selected=%d skipped=%d unread=%d; mode=%s" % (len(rows), skipped, len(rows) if sc.error else 0, "historical read-only" if n.historical else "automatic due-only"))
     if sc.error and rows: print("MAILBOX NOT READ: %s" % sc.error, file=sys.stderr)   # t_d2f75685: never read as "no approval mail"

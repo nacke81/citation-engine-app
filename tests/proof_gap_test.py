@@ -153,9 +153,9 @@ check("P5 mail_scan and lookup never name the live writer", "record_transition" 
 p = make_queue([row(state="live")]); db = FakeDB()
 check("P6 live row with no Proof is listed by the guard", T.live_rows_missing_proof(json.load(open(p))) == [("r1", ["proof_url", "proof_nap", "proof_at", "proof_nap_match", "build_action"])] or [x[0] for x in T.live_rows_missing_proof(json.load(open(p)))] == ["r1"])
 b = raw(p)
-check("P6 record_proof with incomplete Proof is refused; queue and db untouched", refuses(lambda: T.record_proof("r1", dict(GOOD, build_action=None), queue_path=p, today=DAY, db=db)) and raw(p) == b and not db.calls)
-check("P6 record_proof on a NON-live row is refused", refuses(lambda: T.record_proof("r1", GOOD, queue_path=make_queue([row(state="submitted")]), today=DAY, db=db)))
-out = T.record_proof("r1", GOOD, queue_path=p, today=DAY, db=db)
+check("P6 record_proof with incomplete Proof is refused; queue and db untouched", refuses(lambda: T.record_proof("r1", dict(GOOD, build_action=None), queue_path=p, today=DAY, db=db, client="SCC")) and raw(p) == b and not db.calls)
+check("P6 record_proof on a NON-live row is refused", refuses(lambda: T.record_proof("r1", GOOD, queue_path=make_queue([row(state="submitted")]), today=DAY, db=db, client="SCC")))
+out = T.record_proof("r1", GOOD, queue_path=p, today=DAY, db=db, client="SCC")
 q = json.load(open(p)); st = [c[2][0] for c in db.calls if c[0] == "POST" and "ce_directory_status" in c[1]]   # t_62f64298: the Directory-row GET (ensure_directory) is not a status write
 check("P6 record_proof writes the 5 fields to queue row + status; state stays live; audit now clean", q["fix_queue"][0]["state"] == "live" and q["fix_queue"][0]["proof"] == GOOD and len(st) == 1 and full(st[0]) and st[0].get("queue_state") == "live" and st[0].get("queue_row_id") == "r1" and T.live_rows_missing_proof(q) == [])   # t_62f64298: the status row says live with its Proof, so a queue-only writer cannot leave the ledger stale
 
@@ -218,7 +218,7 @@ class GetDB(FakeDB):
         if method == "GET": return self.rows
 T.db_proof_by_directory = REAL_DBP   # the real reader for the GET tests below
 gdb = GetDB([dict(directory="a.example", **GOOD), dict(directory="b.example", proof_url=None, proof_nap=None, proof_at=None, proof_nap_match=None, build_action=None)])
-got = T.db_proof_by_directory(gdb)
+got = T.db_proof_by_directory(gdb, client="SCC")
 check("P10 db_proof_by_directory is one read-only GET of the Proof columns", [c[0] for c in gdb.calls] == ["GET"] and "ce_directory_status" in gdb.calls[0][1] and "biz=eq.SCC" in gdb.calls[0][1] and got["a.example"] == GOOD)
 ql = {"fix_queue": [row("a", "live", directory="a.example"), row("b", "live", directory="b.example"), row("c", "live", directory="c.example")]}
 miss = dict(T.live_rows_missing_proof(ql, got))

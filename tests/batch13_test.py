@@ -128,20 +128,20 @@ ITEMS = [{"id": "id-acompio", "name": "SCC - acompio", "uris": ["https://account
          {"id": "id-tup", "name": "SCC - tupalo.co", "uris": []},
          {"id": "id-yp", "name": "SCC - accounts.yellowpages.com (Thryv)", "uris": ["https://accounts.yellowpages.com/"]},
          {"id": "id-uri", "name": "SCC login 7", "uris": ["https://www.listyourbusiness.us/login"]}]
-check("C1 spec 'SCC - acompio.com' resolves the item named 'SCC - acompio'", VI.resolve_item("acompio.com", ITEMS)["id"] == "id-acompio")
-check("C1 the queue's TLD (acompio.us) resolves it too (same brand, name match)", VI.resolve_item("acompio.us", ITEMS)["id"] == "id-acompio")
-check("C1 foursquare resolves by name that CONTAINS the domain", VI.resolve_item("foursquare.com", ITEMS)["name"].startswith("SCC - foursquare.com"))
-check("C1 www./sub-domain input reduces to the registrable domain", VI.resolve_item("www.citylocalpro.com", ITEMS)["id"] == "id-clp" and VI.registrable("accounts.yellowpages.com") == "yellowpages.com" and VI.registrable("a.b.example.co.uk") == "example.co.uk")
-check("C1 an item matched only by its login URI resolves", VI.resolve_item("listyourbusiness.us", ITEMS)["id"] == "id-uri")
-check("C1 exact 'SCC - <domain>' beats a looser name match", VI.resolve_item("tupalo.co", ITEMS + [{"id": "x", "name": "tupalo.co notes", "uris": []}])["id"] == "id-tup")
+check("C1 spec 'SCC - acompio.com' resolves the item named 'SCC - acompio'", VI.resolve_item("acompio.com", ITEMS, "SCC")["id"] == "id-acompio")
+check("C1 the queue's TLD (acompio.us) resolves it too (same brand, name match)", VI.resolve_item("acompio.us", ITEMS, "SCC")["id"] == "id-acompio")
+check("C1 foursquare resolves by name that CONTAINS the domain", VI.resolve_item("foursquare.com", ITEMS, "SCC")["name"].startswith("SCC - foursquare.com"))
+check("C1 www./sub-domain input reduces to the registrable domain", VI.resolve_item("www.citylocalpro.com", ITEMS, "SCC")["id"] == "id-clp" and VI.registrable("accounts.yellowpages.com") == "yellowpages.com" and VI.registrable("a.b.example.co.uk") == "example.co.uk")
+check("C1 an item matched only by its login URI resolves", VI.resolve_item("listyourbusiness.us", ITEMS, "SCC")["id"] == "id-uri")
+check("C1 exact 'SCC - <domain>' beats a looser name match", VI.resolve_item("tupalo.co", ITEMS + [{"id": "x", "name": "tupalo.co notes", "uris": []}], "SCC")["id"] == "id-tup")
 for d in ("nothere.com", ""):
-    try: VI.resolve_item(d, ITEMS); r = None
+    try: VI.resolve_item(d, ITEMS, "SCC"); r = None
     except VI.VaultItemError as e: r = str(e)
     check("C1 no item for %r -> not-found error" % d, r and "not-found" in r, str(r))
-try: VI.resolve_item("acompio.com", ITEMS + [{"id": "dup", "name": "SCC - acompio", "uris": ["https://account.acompio.com/"]}]); r = None
+try: VI.resolve_item("acompio.com", ITEMS + [{"id": "dup", "name": "SCC - acompio", "uris": ["https://account.acompio.com/"]}], "SCC"); r = None
 except VI.VaultItemError as e: r = str(e)
 check("C1 two best matches -> item-not-unique, names listed, asks for --item-id", r and "item-not-unique" in r and "--item-id" in r, str(r))
-try: VI.resolve_item("evil.com", [{"id": "z", "name": "SCC - notevil.com", "uris": []}]); r = None
+try: VI.resolve_item("evil.com", [{"id": "z", "name": "SCC - notevil.com", "uris": []}], "SCC"); r = None
 except VI.VaultItemError as e: r = str(e)
 check("C1 a lookalike (notevil.com for evil.com) is not matched on the brand rule", r and "not-found" in r, str(r))
 

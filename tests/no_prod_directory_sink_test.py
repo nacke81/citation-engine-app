@@ -5,7 +5,7 @@ reaches the sink with CE_DIRECTORIES_WRITE unset writes PROD (CI has no creds, s
 and stale dnb.com/discoverourtown.com states landed in prod that way.
 
 Static scan of every tests/*.py (ast, no imports, no network):
- 1. a file that imports transitions / directories / recheck / buildrows / nm_transitions must set os.environ["CE_DIRECTORIES_WRITE"] = "0"
+ 1. a file that imports transitions / directories / recheck / buildrows must set os.environ["CE_DIRECTORIES_WRITE"] = "0"
     on a line BEFORE the first such import, and must never set it to anything else;
  2. exception list ON_PURPOSE (sink on = "1" to exercise the writer): the file must set the flag before that import, and every call to
     record_transition / record_existing / record_proof / create_row / mirror_proof_quiet / sync_* made while the flag is not "0" must pass
@@ -16,7 +16,7 @@ import ast, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLAG = "CE_DIRECTORIES_WRITE"
-SINK_MODULES = {"transitions", "directories", "recheck", "buildrows", "nm_transitions"}
+SINK_MODULES = {"transitions", "directories", "recheck", "buildrows", "businesses"}
 ON_PURPOSE = {"mirror_proof_test.py", "recheck_promote_test.py", "directories_test.py"}
 WRITERS = {"record_transition", "record_existing", "record_proof", "create_row", "mirror_proof_quiet"}
 SELF = os.path.basename(__file__)

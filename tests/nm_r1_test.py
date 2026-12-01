@@ -172,16 +172,18 @@ c, ev, fl, dif = score("Alder Care Consulting\n123 Main Street, Exampleton, KY\n
 check("N6 SCC: no other_street / old_city flags, no extra diff beyond the street", not ev["other_street"] and not ev["old_city"], ev)
 
 # ---- N7 (r2) NM state writer: release -> submit(live) -> state in the NM file
-import nm_transitions as NT, transitions as T
+import transitions as T   # v3 slice 1: the NM writer is transitions.py (nm_transitions.py is gone)
 p7 = mkq(); scc7 = os.path.join(tmp, "scc-fix-create-queue.json")
 json.dump({"fix_queue": [dict(SCC, id="fix-yelp")], "revision": 1}, open(scc7, "w"), indent=2)
 hs = md5(scc7); R.release(p7, ["nm-fix-yelp"], "t_76ce8d3c")
 rows7 = {r["id"]: r for r in json.load(open(p7))["fix_queue"]}
-NT.DEFAULT_NM_QUEUE = p7
+os.environ["CE_NM_QUEUE"] = p7   # the NM tenant's queue file is read from its intake file (env override)
 _t = T.record_transition
-T.record_transition = lambda *a, **k: (_ for _ in ()).throw(AssertionError("SCC writer called for an NM row"))
+seen7 = []
+T.record_transition = lambda *a, **k: (seen7.append(a[0]), _t(*a, **k))[1]   # v3 slice 1: ONE writer; the row's business (read from its intake file) is the first argument
 res = Q.submit_row(rows7["nm-fix-yelp"], login, live=True)
 T.record_transition = _t
+check("N7 one contract: the NM row went through transitions.record_transition with business NM, none with another", seen7 == ["NM"], seen7)
 got = {r["id"]: r for r in json.load(open(p7))["fix_queue"]}["nm-fix-yelp"]
 check("N7 release -> submit_row(live=True) -> NM row state=submitted in the NM file", got["state"] == "submitted" and res["recorded"]["to"] == "submitted", (got, res))
 check("N7 history gained one entry (from queued to submitted, with note), earlier history kept", len(got["history"]) == 2 and got["history"][0]["note"] == "n" and got["history"][-1]["from"] == "queued"
@@ -191,18 +193,18 @@ check("N7 other NM rows untouched", {r["id"]: r for r in json.load(open(p7))["fi
 check("N7 SCC queue md5 unchanged", md5(scc7) == hs)
 check("N7 backup .bak-nm-<day> written once with the pre-write content", any(f.startswith("nm-fix-queue.json.bak-nm-") for f in os.listdir(tmp)))
 check("N7 NM writer refuses an SCC client / SCC file / SCC row id / no note / a bad move",
-      raises(lambda: NT.record_transition("SCC", "nm-fix-bbb", "submitted", note="x", queue_path=p7), T.TransitionRefused)
-      and raises(lambda: NT.record_transition("NM", "fix-yelp", "submitted", note="x", queue_path=scc7), T.TransitionRefused)
-      and raises(lambda: NT.record_transition("NM", "nm-fix-bbb", "submitted", note="x", queue_path=scc7), T.TransitionRefused)
-      and raises(lambda: NT.record_transition("NM", "fix-yelp", "submitted", note="x", queue_path=p7), T.TransitionRefused)
-      and raises(lambda: NT.record_transition("NM", "nm-fix-bbb", "submitted", note="", queue_path=p7), T.TransitionRefused)
-      and raises(lambda: NT.record_transition("NM", "nm-fix-bbb", "live", evidence_url="https://x.example/p", note="x", queue_path=p7), T.TransitionRefused)   # queued -> live not allowed
+      raises(lambda: T.record_transition("SCC", "nm-fix-bbb", "submitted", note="x", queue_path=p7), T.TransitionRefused)
+      and raises(lambda: T.record_transition("NM", "fix-yelp", "submitted", note="x", queue_path=scc7), T.TransitionRefused)
+      and raises(lambda: T.record_transition("NM", "nm-fix-bbb", "submitted", note="x", queue_path=scc7), T.TransitionRefused)
+      and raises(lambda: T.record_transition("NM", "fix-yelp", "submitted", note="x", queue_path=p7), T.TransitionRefused)
+      and raises(lambda: T.record_transition("NM", "nm-fix-bbb", "submitted", note="", queue_path=p7), T.TransitionRefused)
+      and raises(lambda: T.record_transition("NM", "nm-fix-bbb", "live", evidence_url="https://x.example/p", note="x", queue_path=p7), T.TransitionRefused)   # queued -> live not allowed
       and md5(scc7) == hs)
 check("N7 a row with no release is refused by submit_row before the writer runs", raises(lambda: Q.submit_row(rows7["nm-fix-bbb"], login, live=True), Q.SubmitRefused)
       and {r["id"]: r for r in json.load(open(p7))["fix_queue"]}["nm-fix-bbb"]["state"] == "queued")
-check("N7 CLI: refusal exits 2, success with no portal exits 3 (queue written, portal step failed loud), dry run writes nothing", NT.main(["--row", "nm-fix-bbb", "--to", "live", "--note", "x", "--queue", p7]) == 2
-      and (lambda h: NT.main(["--row", "nm-fix-bbb", "--to", "submitted", "--note", "sent", "--queue", p7, "--dry-run"]) == 0 and md5(p7) == h)(md5(p7))
-      and NT.main(["--row", "nm-fix-bbb", "--to", "submitted", "--note", "sent", "--queue", p7]) == 3   # t_2211682c: the NM writer now posts the Activities row; with no portal the CLI fails loud (3) and the queue row is still written
+check("N7 CLI: refusal exits 1, success with no portal exits 2 (queue written, portal step failed loud), dry run writes nothing", T.main(["--client", "NM", "--row", "nm-fix-bbb", "--to", "live", "--note", "x", "--queue", p7]) == 1
+      and (lambda h: T.main(["--client", "NM", "--row", "nm-fix-bbb", "--to", "submitted", "--note", "sent", "--queue", p7, "--dry-run"]) == 0 and md5(p7) == h)(md5(p7))
+      and T.main(["--client", "NM", "--row", "nm-fix-bbb", "--to", "submitted", "--note", "sent", "--queue", p7]) == 2   # t_2211682c: the NM writer now posts the Activities row; with no portal the CLI fails loud (2) and the queue row is still written
       and json.load(open(p7))["fix_queue"][1]["state"] == "submitted")
 
 # ---- N8 (r3) other_street is scoped to NM's own card, directly before the city, and to the JSON-LD entity named NM

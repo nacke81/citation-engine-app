@@ -20,6 +20,7 @@ A NEW SITE needs: one module job/playbooks/<site>.py exporting SITE = Site(name,
 `Step(name, kind, fn)` and fn(ctx) uses ctx.page (Playwright page), ctx.nap (name/street/city/st/zip/phone/site/email/first/last/description),
 ctx.vault_fill(selector, url), ctx.mail_link(), ctx.state; plus one line in SITES below and a test with a fake page. Nothing else changes.
 """
+import businesses as BZ
 import email, html, importlib, json, os, re, subprocess, sys, time
 from email.header import decode_header, make_header
 
@@ -40,7 +41,7 @@ STATE_NAMES = {"KY": "Kentucky", "TN": "Tennessee"}
 
 def nap_from_identity(ident, contact="Lea Ann Klarner", email_addr="listings@seniorcaresolutions.co", description=None):
     """The approved identity -> the dict the steps use. Name/address/phone come from the identity file, never from a site module."""
-    x = ident["BIZ"]["SCC"]
+    x = BZ.biz_ident(ident, BZ.default_code())
     p = re.sub(r"\D", "", x["phones"][0])[-10:]
     first, last = (contact.rsplit(" ", 1) + [""])[:2] if " " in contact else (contact, "")
     return {"name": x["name"], "street": x["street"], "city": x["city"], "st": x["st"], "zip": x["zip"], "phone": "%s-%s-%s" % (p[:3], p[3:6], p[6:]),
@@ -112,7 +113,7 @@ class Ctx:
         if getattr(r, "returncode", 1) != 0 and not self.item_id and "reason=not-found" in out:
             # t_3ac43137: the spec name did not match ('SCC - acompio' vs 'SCC - acompio.com'). Resolve the one item that names/links this registrable domain, retry once by id.
             import vault_item as VI
-            try: self.item_id, _name = VI.resolve_for_domain(self.site.domain, runner=self._runner)
+            try: self.item_id, _name = VI.resolve_for_domain(self.site.domain, runner=self._runner, tenant=BZ.default_code())
             except VI.VaultItemError as e: raise BuildError("vault fill failed: %s" % str(e)[:200])
             self.log("  vault item resolved by domain %s: %s" % (self.site.domain, _name))
             cmd = [c for c in cmd]; i = cmd.index("--name"); cmd[i:i + 2] = ["--item-id", self.item_id]
@@ -358,7 +359,7 @@ def record_live(row, site, record=None, captured=None):
     if days:   # t_6b1e01ff: an edit spec (foursquare) leaves the row's state alone and sets the day recheck may read it again
         import datetime, transitions
         due = (datetime.date.today() + datetime.timedelta(days=int(days))).isoformat()
-        try: out = (record or transitions.record_transition)("SCC", row["id"], row["state"], None, "edit sent via %s spec; recheck due %s" % (site.name, due), recheck_due=due)
+        try: out = (record or transitions.record_transition)(Q.biz_of(row), row["id"], row["state"], None, "edit sent via %s spec; recheck due %s" % (site.name, due), recheck_due=due)
         except Exception as e: return "NOT recorded (recheck_due failed: %s). Set it with transitions.py." % PK.redact(str(e))[:120]
         return "recheck due %s set on %s (state stays %s)" % (due, row["id"], row["state"])
     if to == "none":
@@ -368,9 +369,9 @@ def record_live(row, site, record=None, captured=None):
         res = Q.submit_row(row, lambda item: {"checked": "vault_fill used it in this run"}, record=record, live=True, to=to,
                          captured_url=(captured or {}).get("listing_url"), captured_id=(captured or {}).get("listing_id"))
     except Q.SubmitRefused as e:
-        return "NOT recorded (submit_row refused: %s). Record it with %s." % (e, "job/nm_transitions.py --row %s --to %s --note ..." % (row["id"], to) if Q.is_nm_row(row) else "transitions.py")
+        return "NOT recorded (submit_row refused: %s). Record it with %s." % (e, "job/transitions.py --client %s --row %s --to %s --note ..." % (Q.biz_of(row), row["id"], to))
     except Exception as e:
-        return "NOT recorded (recording failed: %s). Record it with %s." % (PK.redact(str(e))[:120], "job/nm_transitions.py --row %s --to %s --note ..." % (row["id"], to) if Q.is_nm_row(row) else "transitions.py")
+        return "NOT recorded (recording failed: %s). Record it with %s." % (PK.redact(str(e))[:120], "job/transitions.py --client %s --row %s --to %s --note ..." % (Q.biz_of(row), row["id"], to))
     errs = (res.get("recorded") or {}).get("errors") if isinstance(res.get("recorded"), dict) else None
     if errs: return "recorded in the queue: %s -> %s, but the portal step FAILED: %s. Tell Nate (the Activities row can be re-posted with job/nm_activities_backfill.py --write)." % (res["id"], to, PK.redact("; ".join(map(str, errs)))[:200])   # t_2211682c: fail loud
     return "recorded: %s -> %s (%s)" % (res["id"], to, str(res.get("recorded"))[:120])

@@ -12,6 +12,7 @@ title or description keeps the row fit.
   python job/fit.py --write                                                                      move no-fit / dead rows to `rejected` through transitions.py
 --write never creates a client Activities row (a fit reject is not client news) and is NOT run by the card that built it.
 """
+import businesses as BZ
 import concurrent.futures, json, os, re, socket, sys, urllib.error, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -212,7 +213,7 @@ def write_rejects(results, queue_path, record=None, today=None):
     for r, v, why in results:
         if v in ("fit", "flag"): continue   # a flag is for a human; only no-fit / dead are rejected
         try:
-            res = record("SCC", r["id"], "rejected", None, "%s: %s" % (v, why), queue_path=queue_path, today=today, activities_flag=False)
+            res = record(BZ.default_code(), r["id"], "rejected", None, "%s: %s" % (v, why), queue_path=queue_path, today=today, activities_flag=False)
             out.append((r["id"], not res.get("errors"), "; ".join(res.get("errors") or []) or "rejected"))
         except Exception as e:
             out.append((r["id"], False, "refused: %s" % e))

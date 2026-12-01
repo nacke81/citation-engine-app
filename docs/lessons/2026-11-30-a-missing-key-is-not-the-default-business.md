@@ -1,0 +1,11 @@
+# Lesson: a missing key is not the default business (t_53e7125a, CE v3 slice 1 QA round 2)
+
+Round 1 made every per-business rule a key on the business's intake file. Round 2 found the other half: when the key is MISSING, the code still fell back to the first business's value. `MailScanner` did `reader or read_messages`, so a business with no `mail_reader` read SCC's shared listings inbox. The default business is a real business with a real inbox, so a fallback to it is one client reading another's mail.
+
+Rules:
+- A missing key means "this business has none of that", never "use the default business's". The code skips with a logged reason, or raises. No `x or <the default>` on a per-business resource: mailbox reader, vault organization, expected login, browser profile, relay, name/NAP, proof table.
+- The default business keeps its behavior by WRITING its value in its own intake file (SCC got `mail_reader: listings`), not by being what the code falls back to. Prove it unchanged by running the same recorder probe on the old and the new head and diffing the output (same reader, same calls, same arguments).
+- A library function that works on one business's resource takes the business as a REQUIRED argument (`businesses.need(code)`), checked against the registry. `tenant=None` meaning "the default" is the same bug one level up: a third business's caller that forgets the argument reads the default's vault. A CLI may keep an explicit default on its own `--tenant` flag; the library may not.
+- The negative control for a data-driven rule is a third business with the key ABSENT, and it asserts zero calls to every reader (replace the readers with recorders and count). A test that only shows a business with the key works cannot see this bug.
+- A "refused" assertion must name the refusal's own exception type. A `NameError` from a mis-ordered import also "raised", and a test that accepts any exception passed on a typo (caught in this fix: the first draft of the vault check passed for the wrong reason).
+- Callers that always meant "the default business" (SCC-only tools) now say so at the call site (`BZ.default_code()`), so the default is visible where it is used and a grep finds every one.

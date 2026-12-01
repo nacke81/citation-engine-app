@@ -24,7 +24,7 @@ def check(n, c, d=""):
     ok.append(bool(c)); print(("PASS " if c else "FAIL ") + n + ((" [%s]" % d) if d != "" else ""), flush=True)
 
 DAY = "2026-11-13"
-SLUG = "na" + "cke-media"
+SLUG = "birch-media"   # v3 slice 1: the portal slug shown in a dry run comes from the business intake + identity (the placeholder identity in CI)
 NM, SCC = P.ALLOWED["NM"], P.ALLOWED["SCC"]
 
 class FP:

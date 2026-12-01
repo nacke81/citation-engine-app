@@ -13,7 +13,7 @@ sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "job"))
 os.environ["CE_DIRECTORIES_WRITE"] = "0"
 import os as _fo; _fo.environ["CE_PORTAL_ENV"] = _fo.path.join(_fo.path.dirname(_fo.path.abspath(__file__)), "no-such-portal.env")  # t_2ddc7067: fail closed, never the prod portal
 import buildqueue as Q
-import nm_transitions as NM
+import transitions as NM
 import transitions as T
 import workable as W
 import recheck as RC
@@ -23,7 +23,7 @@ import fit as F
 ok = []
 def check(n, c, d=""):
     ok.append(bool(c)); print(("PASS " if c else "FAIL ") + n + (("  [%s]" % d) if d else ""), flush=True)
-def refused(fn, exc=(NM.NMTransitionRefused, T.TransitionRefused, Q.QueueError)):
+def refused(fn, exc=(T.TransitionRefused, Q.QueueError)):
     try: fn()
     except exc as e: return str(e)
     return None
@@ -65,7 +65,7 @@ check("S2 skipped is terminal: skipped -> needs-human refused", refused(lambda: 
 check("S2 every refusal left the file byte-identical", md5(p) == h)
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf):
-    rc = NM.main(["--row", "nm-fix-n", "--to", "skipped", "--note", "x", "--queue", p, "--dry-run"])
+    rc = NM.main(["--client", "NM", "--row", "nm-fix-n", "--to", "skipped", "--note", "x", "--queue", p, "--dry-run"])
 check("S2 CLI --to skipped --dry-run ok, writes nothing", rc == 0 and md5(p) == h)
 
 # S3
@@ -130,7 +130,7 @@ rec(p, "nm-fix-t", "needs-human", "cli", clear_recheck=True)
 buf = io.StringIO()
 p2 = write_q([row("nm-fix-u", "u.example", "needs-human", recheck_due="2026-11-18")])
 with contextlib.redirect_stdout(buf):
-    rc = NM.main(["--row", "nm-fix-u", "--to", "needs-human", "--note", "dateless", "--clear-recheck", "--queue", p2])
+    rc = NM.main(["--client", "NM", "--row", "nm-fix-u", "--to", "needs-human", "--note", "dateless", "--clear-recheck", "--queue", p2])
 check("S5 CLI --clear-recheck clears the date", rc == 0 and "recheck_due" not in by(p2, "nm-fix-u"))
 # transitions.py (the park path for --client NM)
 os.environ["CE_ACTIVITIES_WRITE"] = "0"

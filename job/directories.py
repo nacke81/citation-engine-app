@@ -13,7 +13,8 @@ ce_directories.agent_access rules (reference facts, kept by whoever saw the wall
 import json, os, re, urllib.parse, urllib.request
 
 ENV_FILE = os.path.expandvars("%LOCALAPPDATA%/hermes/.env")
-BIZS = ("SCC", "NM")
+import businesses as _B
+BIZS = tuple(_B.codes())   # v3 slice 1: the business registry (config/businesses), not a literal pair
 WRITE_FLAG = "CE_DIRECTORIES_WRITE"   # set to 0 to switch the sink off (tests)
 QUEUE_STATES = ("queued", "found", "claimed-unverified", "created-unlisted", "submitted", "pending-verify", "needs-human", "live", "rejected")
 
@@ -90,7 +91,7 @@ def check_rows(db, checks, day):
     """ce_directory_status rows from build() checks. Keys are uniform (PostgREST batch upsert). Local '_claim' rides here and nowhere else."""
     out = []
     for c in checks:
-        if c.get("biz") not in BIZS: continue
+        if c.get("biz") not in _B.codes(): continue
         if c.get("note") == "no-method": continue   # nothing was tried: keep an earlier verdict (create-discovery, hand check)
         cl = c.get("_claim") or {}
         found = c.get("result") == "found"
@@ -112,7 +113,7 @@ def queue_rows_to_status(db, queue, day):
             hist = r.get("history") or []
             last = hist[-1] if hist else {}
             note = last.get("note") if r["state"] == "needs-human" else None
-            out.append(_status_row(db, "SCC", r["directory"], day, queue_state=r["state"], queue_row_id=r.get("id"), queue_kind=kind,
+            out.append(_status_row(db, _B.default_code(), r["directory"], day, queue_state=r["state"], queue_row_id=r.get("id"), queue_kind=kind,
                                    queue_note=note, queue_state_at=last.get("at") or r.get("found_on") or day))   # t_93ae9b6b: the weekly re-assert is not a move; it never sends reason_code (clearing lives in sync_transition only)
     return out
 
@@ -125,7 +126,7 @@ def create_discovery_rows(db, queue, day):
     out = []
     for d, v in (ls or {}).items():
         if v.get("state") in m:
-            out.append(_status_row(db, "SCC", d, day, last_result=m[v["state"]], last_checked_on=v.get("on") or day, last_note=(v.get("why") or "")[:200] or None))
+            out.append(_status_row(db, _B.default_code(), d, day, last_result=m[v["state"]], last_checked_on=v.get("on") or day, last_note=(v.get("why") or "")[:200] or None))
     return out
 
 
@@ -137,7 +138,7 @@ def _access_updates(db, checks, day):
         cur = {}
     by = {}
     for c in checks:
-        if c.get("biz") in BIZS: by.setdefault(c["directory"], []).append(c)
+        if c.get("biz") in _B.codes(): by.setdefault(c["directory"], []).append(c)
     n = 0
     for d, cs in by.items():
         walled = any(c["result"] == "couldnt_check" and str(c.get("note") or "").split(":")[0] == "blocked" for c in cs)

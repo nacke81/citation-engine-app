@@ -58,18 +58,18 @@ check("X1 not-found page quoting our name is not a listing", R.compare("We could
 for bad in ("https://www.loc8nearme.com/payment.php?uuid=e3889f53", "https://getlistedusa.com/submission/", "https://a.example/checkout", "https://a.example/payment"):
     check("X2 %s is an entry page, not a listing" % bad, R._is_entry_page(bad))
 check("X2 a listing path containing 'submissions' text in the slug is still a permalink", not R._is_entry_page("https://a.example/listing/alder-submissions-co-123"))
-u = R.search_url_for("citylocalpro.com", IDENT)
+u = R.search_url_for("citylocalpro.com", IDENT, "SCC")
 check("X2 search URL for a create-discovery Directory carries name + city", u and "citylocalpro.com/search" in u and "Exampleton" in u, str(u))
 seed = {"x.example": {"search_url_template": "https://x.example/s?q={name}&near={city}%2C+{st}"}}
-u2 = R.search_url_for("x.example", IDENT, cat_rows=seed)
+u2 = R.search_url_for("x.example", IDENT, "SCC", cat_rows=seed)
 check("X2 search URL falls back to the Catalog template", u2 and u2.startswith("https://x.example/s?q=") and "Exampleton" in u2, str(u2))
-check("X2 no template, no search", R.search_url_for("nope.example", IDENT, cat_rows={}) is None)
+check("X2 no template, no search", R.search_url_for("nope.example", IDENT, "SCC", cat_rows={}) is None)
 
 CAN = {"name": CANON["name"], "address": CANON["address"], "phone": CANON["phone"]}
 def q_with(rows):
     p = os.path.join(tempfile.mkdtemp(), "q.json"); json.dump({"canonical": CAN, "fix_queue": rows}, open(p, "w")); return p, json.load(open(p))
 LISTING = "https://x.example/biz/alder-care-1"
-SEARCH_URL = R.search_url_for("x.example", IDENT, cat_rows=seed)
+SEARCH_URL = R.search_url_for("x.example", IDENT, "SCC", cat_rows=seed)
 orig = R.search_url_for
 R.search_url_for = lambda d, i, **k: orig(d, i, cat_rows=seed, **k)
 rows = [{"id": "r1", "directory": "x.example", "state": "submitted", "evidence_url": "https://x.example/payment.php?uuid=1", "mike_approval": None, "history": []}]

@@ -1,0 +1,30 @@
+{
+  "business": "NM",
+  "name": "NM slice-1 Directories (v3 gate 4)",
+  "source": "Projects/citation-engine-v3/build/evidence/spike-fit-list.md and QA t_97a1ff06: the 15 with a live, proven SCC route in the last 30 days, minus hub.biz (dead for NM). Frame: 20 NM listings proven by 2027-01-31.",
+  "note": "kind create = no NM listing yet; kind fix = an old NM listing exists from the 10/18 audit (fix it to R1, never a duplicate). cost_read_first = no price page says free: read the price page before any build. A failed row is parked needs-human with a reason_code and the next spare takes its place in the same wave. Never a paid route. Never loc8nearme.com (review lands after 1/31).",
+  "rows": [
+    {"wave": 1, "domain": "hotfrog.com", "kind": "create"},
+    {"wave": 1, "domain": "us-info.com", "kind": "create"},
+    {"wave": 1, "domain": "yellowpagecity.com", "kind": "create"},
+    {"wave": 1, "domain": "chamberofcommerce.com", "kind": "fix"},
+    {"wave": 1, "domain": "getlistedusa.com", "kind": "create"},
+    {"wave": 1, "domain": "find-us-here.com", "kind": "create"},
+    {"wave": 2, "domain": "cybo.com", "kind": "fix"},
+    {"wave": 2, "domain": "listyourbusiness.us", "kind": "create"},
+    {"wave": 2, "domain": "storeboard.com", "kind": "create"},
+    {"wave": 2, "domain": "acompio.us", "kind": "create"},
+    {"wave": 2, "domain": "citysquares.com", "kind": "create"},
+    {"wave": 2, "domain": "freelistingusa.com", "kind": "create"},
+    {"wave": 3, "domain": "localsolution.com", "kind": "create", "cost_read_first": true},
+    {"wave": 3, "domain": "pages24.com", "kind": "create", "cost_read_first": true},
+    {"wave": 3, "domain": "us-business.info", "kind": "create"}
+  ],
+  "spares": [
+    {"order": 1, "domain": "businessyab.com", "kind": "create"},
+    {"order": 2, "domain": "expertise.com", "kind": "create", "cost_read_first": true},
+    {"order": 3, "domain": "superpages.com", "kind": "create", "cost_read_first": true},
+    {"order": 4, "domain": "usbizs.com", "kind": "create", "cost_read_first": true},
+    {"order": 5, "domain": "hub.biz", "kind": "fix", "only_if": "Hubbiz corrects the old listing"}
+  ]
+}

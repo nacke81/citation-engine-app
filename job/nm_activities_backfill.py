@@ -7,6 +7,7 @@ history entry, plus every NM Verify Now verify: a code request finished 'verifie
 Idempotent by source_ref (`citation-transition:<queue row id>:<state>`, `citation-transition:<verification id>:verified`): rows whose source_ref is
 already in `deliverables` for NM are skipped, so a second --write plans 0. A row that went into the same state twice keeps its first move.
 Never SCC, never a state outside ACTIVITY_STATES (needs-human and created-unlisted are internal), no other table is written."""
+import businesses as BZ
 import argparse, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -14,7 +15,7 @@ sys.path.insert(0, HERE)
 import portal as P
 import transitions as T
 
-CLIENT = "NM"
+CLIENT = next(c for c in BZ.codes() if BZ.flag(c, "nate_release") and BZ.flag(c, "activities"))   # the business whose intake file says so (nate_release + activities)
 
 
 def plan_queue_rows(q, client_id):

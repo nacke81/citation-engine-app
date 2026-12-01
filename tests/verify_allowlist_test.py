@@ -85,7 +85,7 @@ d5i = "5i.example"
 r5, _, d5, _ = park(2, "sms", vault_items_lookup=[{"id": "1", "name": "SCC - " + VI.registrable(fresh(2)[2]) + ".com", "login": {"uris": []}}])
 row5 = [x for x in local_rows() if x["domain"] == d5]
 check("5a resolver hit: the entry carries the resolved item name", r5["allowlist"]["added"] and r5["allowlist"]["vault_item_resolved"] is True and row5 and list(row5[0]["vault_items"].values())[0].startswith("SCC - ") and list(row5[0]["vault_items"].values())[0].endswith(".com"), row5)
-check("5b cylex shape: directory cylex.us resolves to SCC - cylex.us.com, never SCC - cylex.us", T._resolve_vault_item("cylex.us", [{"id": "9", "name": "SCC - cylex.us.com", "login": {"uris": []}}]) == "SCC - cylex.us.com")
+check("5b cylex shape: directory cylex.us resolves to SCC - cylex.us.com, never SCC - cylex.us", T._resolve_vault_item("cylex.us", [{"id": "9", "name": "SCC - cylex.us.com", "login": {"uris": []}}], tenant="SCC") == "SCC - cylex.us.com")
 nb = len(local_rows())
 r5m, _, d5m, _ = park(3, "sms", vault_items_lookup=[])
 check("5c resolver miss: nothing written, error line, park still wrote the verification row", r5m["allowlist"] is None if "allowlist" in r5m else True)

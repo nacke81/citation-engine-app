@@ -5,6 +5,7 @@ A Directory is `absent` ONLY when (a) every SCC query returned a recognised zero
 another business, same method, same run) was found. No control, a wall, an error or an unrecognised page = `couldnt`, never absent (golden 2).
 Only `absent` makes a create row (state queued, mike_approval null). Usage: python job/create_discovery.py --out create-queue.json
 """
+import businesses as BZ
 import json, os, re, sys
 from datetime import date
 from urllib.parse import quote_plus as qp, urlparse
@@ -15,7 +16,7 @@ import fsretry as FSR  # noqa: E402
 from core import judge_listing, classify, Result, HttpFetcher  # noqa: E402
 from cfg import S  # noqa: E402
 
-BIZ_KEY = "SCC"
+BIZ_KEY = BZ.default_code()
 CTRL_NAME = "Walmart"          # another business with a known listing in the same city (checked live per run)
 CTRL_TOKEN = re.compile(r"(?i)walmart")
 NBSP = "[\\s\\xa0]*"

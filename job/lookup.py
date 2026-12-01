@@ -7,6 +7,7 @@ throwaway Chrome, never CDP 9333, never the build profile), opens each same-host
 (recheck.read_listing: the one read path). Per row: FOUND <url> | NOT FOUND | SEARCH WALLED. --set-url writes listing_url through transitions.record_transition
 as a same-state note refresh (no state change, never live; the batch does the recheck --write). Reads only otherwise: no form is submitted, no login.
 """
+import businesses as BZ
 import os, re, sys
 from urllib.parse import quote, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,10 +29,10 @@ SEARCH = {
 }
 
 
-def search_url(directory, ident, biz="SCC"):
+def search_url(directory, ident, biz=None):
     cfg = SEARCH.get(directory)
     if not cfg or not cfg.get("url"): return None
-    x = ident["BIZ"][biz]
+    x = BZ.biz_ident(ident, BZ.need(biz, "lookup search url"))
     return cfg["url"](x.get("short") or x["name"], "%s, %s" % (x["city"], x["st"]))   # the short name: directories index "Senior Care Consulting", not the legal suffix
 
 
@@ -48,7 +49,7 @@ def candidate_links(directory, page):
     return out[:8]
 
 
-def lookup(directory, ident, canonical, plain=None, chrome=None, biz="SCC"):
+def lookup(directory, ident, canonical, plain=None, chrome=None, biz=None):
     """-> {"status": found|not-found|walled|no-search|unreadable, "url", "search", "checked": n}. Never raises."""
     res = {"directory": directory, "status": None, "url": None, "search": None, "checked": 0, "note": None}
     cfg = SEARCH.get(directory)
@@ -80,7 +81,7 @@ def set_listing_url(rid, url, directory, queue_path=None, record=None, today=Non
     q = T._read(queue_path or Q.QUEUE_PATH); row = T._find(q, rid)
     if row["state"] not in R.WAITING: raise T.TransitionRefused("lookup --set-url only touches waiting rows (row %s is %s)" % (rid, row["state"]))
     note = "lookup: found the listing URL by the Directory's public name + city search (signed out); NAP checked, state unchanged"
-    return (record or T.record_transition)("SCC", rid, row["state"], None, note, queue_path=queue_path, today=today, listing_url=url)
+    return (record or T.record_transition)(BZ.default_code(), rid, row["state"], None, note, queue_path=queue_path, today=today, listing_url=url)
 
 
 def main(argv=None):
@@ -101,7 +102,7 @@ def main(argv=None):
     rc = 0
     try:
         for r in rows:
-            res = lookup(r["directory"], IDENT, canonical, chrome=reader)
+            res = lookup(r["directory"], IDENT, canonical, chrome=reader, biz=BZ.default_code())
             line = {"found": "FOUND %s", "not-found": "NOT FOUND (%s)", "walled": "SEARCH WALLED (%s)", "no-search": "NO PUBLIC SEARCH (%s)", "unreadable": "UNREADABLE (%s)"}[res["status"]]
             print("%-24s | %-18s | %s | search: %s | checked %d" % (r["id"], r["directory"], line % ((res["url"] if res["status"] == "found" else (res["note"] or "")[:90]),), res["search"] or "-", res["checked"]))
             if res["status"] == "found" and n.set_url:
