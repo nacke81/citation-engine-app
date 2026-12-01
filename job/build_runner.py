@@ -113,7 +113,7 @@ class Ctx:
         if getattr(r, "returncode", 1) != 0 and not self.item_id and "reason=not-found" in out:
             # t_3ac43137: the spec name did not match ('SCC - acompio' vs 'SCC - acompio.com'). Resolve the one item that names/links this registrable domain, retry once by id.
             import vault_item as VI
-            try: self.item_id, _name = VI.resolve_for_domain(self.site.domain, runner=self._runner)
+            try: self.item_id, _name = VI.resolve_for_domain(self.site.domain, runner=self._runner, tenant=BZ.default_code())
             except VI.VaultItemError as e: raise BuildError("vault fill failed: %s" % str(e)[:200])
             self.log("  vault item resolved by domain %s: %s" % (self.site.domain, _name))
             cmd = [c for c in cmd]; i = cmd.index("--name"); cmd[i:i + 2] = ["--item-id", self.item_id]

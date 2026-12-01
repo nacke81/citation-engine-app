@@ -109,7 +109,7 @@ check("S3 record_proof(client=SCC) posts biz SCC", [s["biz"] for s in status_pos
 check("S3 record_proof refuses a row that is not live, for NM too, before any DB call", raises(lambda: T.record_proof("nm-x-1", GOOD, queue_path=make_q([qrow("nm-x-1", state="submitted")], "nm-fix-queue.json"), db=(lambda d: d)(FakeDB()), client="NM"), T.TransitionRefused))
 db = FakeDB(); p = make_q([qrow("nm-x-1")], "nm-fix-queue.json")
 check("S3 record_proof refuses an incomplete proof, for NM too; the queue and the DB stay untouched", raises(lambda: T.record_proof("nm-x-1", dict(GOOD, proof_nap_match=False), queue_path=p, db=db, client="NM"), T.TransitionRefused) and not db.calls and "proof" not in json.load(open(p))["fix_queue"][0])
-db = FakeDB(); T.db_proof_by_directory(db, client="NM"); T.db_proof_by_directory(db)
+db = FakeDB(); T.db_proof_by_directory(db, client="NM"); T.db_proof_by_directory(db, client="SCC")
 check("S3 db_proof_by_directory reads the business it is asked for (NM, then the SCC default)", "biz=eq.NM" in db.calls[0][1] and "biz=eq.SCC" in db.calls[1][1], str([c[1][:60] for c in db.calls]))
 # no cross-business copy: a live NM row with no proof, and a complete SCC proof for the SAME domain in the status table
 scc_row = dict({"biz": "SCC", "directory": "dir.example"}, **GOOD)

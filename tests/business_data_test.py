@@ -191,13 +191,57 @@ check("G2b every write recheck made for the ZZT rows names ZZT (never NM or SCC)
 check("G2b _bk gives the row's own business, queue_biz names ZZT, the identity is built from the intake file (no identity.json entry for it)", R._bk({"id": "zzt-fix-x"}) == {"biz": "ZZT"} and R.queue_biz(json.load(open(zq))) == "ZZT" and "ZZT" not in json.load(open(os.environ["CE_IDENTITY"]))["BIZ"] and cfg.IDENT["BIZ"]["ZZT"]["name"] == "Pinewick Test Bakery")
 ms = R.mail_scanner("ZZT", cfg.IDENT)
 import mail_scan as MS
-check("G2b mail_scanner for ZZT looks for ITS name and reads the default mailbox (no relay: its intake file says nothing about one)", ms.name == "Pinewick Test Bakery" and ms._reader is MS.read_messages, str(ms._reader))
+check("G2b mail_scanner for ZZT looks for ITS name and has NO reader (t_53e7125a: its intake file says nothing about a mailbox, so it reads none, not the shared one)", ms.name == "Pinewick Test Bakery" and ms._reader is None, str(ms._reader))
 ms_nm = R.mail_scanner("NM", cfg.IDENT)
 check("G2b control: NM, whose intake file says mail_reader relay, still reads the relay (the key is what decides, not the name)", ms_nm._reader is MS.read_relay_messages and ms_nm.name == "Birch Media")
 two = os.path.join(TMP, "zzt-relay"); os.makedirs(two, exist_ok=True)
 rec_r = dict(json.load(open(GOODF)), code="ZZR", mail_reader="relay", queue={"file": "zzr-fix-queue.json", "env": "CE_ZZR_QUEUE", "row_prefix": "zzr-"}); json.dump(rec_r, open(os.path.join(two, "zzr.json"), "w"))
 os.environ["CE_BUSINESSES_EXTRA"] = OK_DIR + os.pathsep + two
-check("G2b a third business that SAYS mail_reader relay reads the relay with no code change (the key decides)", R.mail_scanner("ZZR", cfg.IDENT)._reader is MS.read_relay_messages and R.mail_scanner("ZZT", cfg.IDENT)._reader is MS.read_messages)
+check("G2b a third business that SAYS mail_reader relay reads the relay with no code change (the key decides)", R.mail_scanner("ZZR", cfg.IDENT)._reader is MS.read_relay_messages and R.mail_scanner("ZZT", cfg.IDENT)._reader is None)
+
+# ---- G2c (QA round 2, t_53e7125a): a business with no `mail_reader` key reads NO mailbox: 0 reader calls, 0 SCC/NM inbox reads -----------------------------------
+import verify_send as VSN
+reader_calls = []
+_real = (MS.read_messages, MS.read_relay_messages)
+MS.read_messages = lambda *a, **k: reader_calls.append("listings@ IMAP (the shared SCC inbox)") or []
+MS.read_relay_messages = lambda *a, **k: reader_calls.append("NM relay file") or []
+logged = []
+try:
+    zs = MS.MailScanner(name=B.biz_ident(cfg.IDENT, "ZZT")["name"], reader=MS.reader_for("ZZT"), log=logged.append)   # exactly what recheck.mail_scanner builds
+    zs2 = R.mail_scanner("ZZT", cfg.IDENT); zs2.log = logged.append
+    found = [zs.find("bbb.org"), zs2.find("bbb.org"), zs2.find("businessyab.com")]
+    check("G2c recheck path: a no-mail_reader business makes 0 reader calls (0 SCC listings@ reads, 0 NM relay reads), finds nothing, and says why", reader_calls == [] and found == [None] * 3 and "no mail_reader configured" in (zs2.error or "") and any("skipped" in l for l in logged), str((reader_calls, found, zs2.error, logged)))
+    check("G2c the skip is reported as an unread mailbox, never as 'no approval mail' (error is set on both scanners; report() says so)", bool(zs.error) and bool(zs2.error) and "NOT READ" in MS.report([("r", "bbb.org")], zs2).upper() or "unread" in MS.report([("r", "bbb.org")], zs2).lower(), MS.report([("r", "bbb.org")], zs2))
+    vs_cls = next(v for v in vars(VSN).values() if isinstance(v, type) and "mail_baseline" in vars(v))
+    msg = raises(lambda: vs_cls.messages(None, ("ZZT", "x")), Exception)
+    check("G2c verify_send mail source: a no-mail_reader tenant is refused, 0 reader calls", bool(msg) and "no mail_reader" in str(msg) and reader_calls == [], str((msg, reader_calls)))
+    import contextlib, io
+    _dc = MS.BZ.default_code; MS.BZ.default_code = lambda: "ZZT"   # a deployment whose default business names no mailbox
+    try:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rcs = [MS._main(["--presence", "--directory", "bbb.org"]), MS._main(["--reset-link"]), MS._main([])]
+    finally: MS.BZ.default_code = _dc
+    check("G2c mail_scan CLI: a default business with no mail_reader exits 2 with a reason and 0 reader calls", rcs == [2, 2, 2] and "no business has mail_reader listings" in err.getvalue() and reader_calls == [], str((rcs, err.getvalue(), reader_calls)))
+    nm_sc = R.mail_scanner("NM", cfg.IDENT); nm_sc.find("bbb.org"); scc_sc = R.mail_scanner("SCC", cfg.IDENT); scc_sc.find("bbb.org")
+    check("G2c controls: NM still reads its relay once and SCC (now an explicit `listings` key) still reads listings@ once; nothing else is read", reader_calls == ["NM relay file", "listings@ IMAP (the shared SCC inbox)"], str(reader_calls))
+    check("G2c an unknown mail_reader value is refused at intake, and `listings` is accepted", bool(raises(lambda: B.validate_intake(dict(json.load(open(GOODF)), mail_reader="gmail")), B.BusinessError)) and B.validate_intake(dict(json.load(open(GOODF)), mail_reader="listings"))["mail_reader"] == "listings")
+finally: MS.read_messages, MS.read_relay_messages = _real
+
+# ---- G2d (t_53e7125a, grep of job/ for `or <default>`): a caller that names NO business gets a refusal, never the default business's vault / NAP / proof table ------
+import lookup as LKP, claim_reread as CR, vault_item as VI
+def _refused_any(f):
+    try: f()
+    except (VI.VaultItemError, B.BusinessError) as e: return type(e).__name__   # only the refusal itself counts: a NameError or any other crash is not a refusal
+    return None
+ITEMS_G = [{"id": "s1", "name": "SCC - thumbtack.com", "uris": []}, {"id": "n1", "name": "NM - thumbtack.com", "uris": []}]
+r_vault = [_refused_any(lambda: VI.resolve_item("thumbtack.com", ITEMS_G)), _refused_any(lambda: VI.resolve_item("thumbtack.com", ITEMS_G, "ZZT")), _refused_any(lambda: VI.list_items(lambda *a, **k: None)),
+           _refused_any(lambda: VI.resolve_for_domain("thumbtack.com", items=ITEMS_G)), _refused_any(lambda: VI.set_password("thumbtack.com", "N3w-Pass-word!", items=ITEMS_G))]
+check("G2d vault_item: no tenant (resolve_item, list_items, resolve_for_domain, set_password) is refused with VaultItemError; a vault_org-less business (ZZT) is refused too; none reaches SCC's organization", all(r_vault), str(r_vault))
+r_id = [_refused_any(lambda: LKP.search_url("bbb.org", cfg.IDENT)), _refused_any(lambda: R._bbb_search_url(cfg.IDENT)), _refused_any(lambda: R.resolve_bbb(None, cfg.IDENT)), _refused_any(lambda: CR.read_all([], [], cfg.IDENT))]
+check("G2d identity: no business named = refused (lookup search url, recheck BBB search / resolve, claim_reread), never the default business's name and NAP", all(r_id), str(r_id))
+check("G2d identity control: naming ZZT gives ZZT's own name", "Pinewick" in LKP.search_url("bbb.org", cfg.IDENT, "ZZT") and "Pinewick" in R._bbb_search_url(cfg.IDENT, "ZZT"))
+check("G2d proof table: db_proof_by_directory with no client is refused (no GET at all)", _refused_any(lambda: T.db_proof_by_directory(object())) == "BusinessError")
 os.environ["CE_BUSINESSES_EXTRA"] = OK_DIR
 import vault_item as VI, judge as JU
 check("G2b vault: a ZZT item prefix and tenant lock exist from the registry (zzt - ), and a vault_org-less business has no organization (fail closed)", (VI.sync_tenants(), VI.TENANT_PREFIX.get("ZZT") == "zzt - " and "ZZT" not in VI.TENANT_ORG)[1])

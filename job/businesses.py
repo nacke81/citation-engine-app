@@ -25,7 +25,7 @@ FLAGS = ("portal", "snapshot", "activities", "create_row", "nate_release", "reco
 
 
 STR_KEYS = ("mail_reader", "vault_prefix", "vault_org", "vault_login", "browser_profile", "slug")   # optional per-business strings (t_4cf96083)
-MAIL_READERS = ("relay",)
+MAIL_READERS = ("relay", "listings")   # relay = the relay file; listings = the shared listings@ IMAP inbox. No key = no mail read (t_53e7125a)
 
 
 class BusinessError(Exception):
@@ -129,6 +129,13 @@ def default_code():
     for c, r in registry().items():
         if r.get("default"): return c
     raise BusinessError("no default business")
+
+
+def need(code, what="this call"):
+    """A business a caller MUST name (t_53e7125a): `code` back when it is a registered business, else BusinessError. Never a default business: a caller that
+    forgot to say whose resource it wants (a vault organization, a name/NAP, a proof table) must fail, not get the default business's."""
+    if not code or code not in registry(): raise BusinessError("%s needs a business and none was named (got %r); there is no default business here" % (what, code))
+    return code
 
 
 def of_row(row):

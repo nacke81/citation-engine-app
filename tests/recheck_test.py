@@ -141,7 +141,7 @@ res, q, plain_calls, *_ = run([row("b1", "bing.com", "submitted", "https://www.b
 check("R10 bing with only bingplaces.com: no permalink, no fetch", res[0]["verdict"] == "no-permalink" and all("search" in u for u in plain_calls))
 
 # R11 bbb
-SEARCH = R._bbb_search_url(IDENT)
+SEARCH = R._bbb_search_url(IDENT, "SCC")
 PROFILE = "https://www.bbb.org/us/ky/exampleton/profile/senior-care/alder-care-consulting-solutions-0000-1234"
 sp = R.Page(200, SEARCH, "Search results" + PAD, [{"href": PROFILE, "text": "Alder Care Consulting & Solutions", "card": "Alder Care Consulting & Solutions Exampleton, KY", "aria": ""}])
 res, q, plain_calls, *_ = run([row("bbb1", "bbb.org", "submitted", "https://www.bbb.org/get-listed/success")], {SEARCH: sp, PROFILE: page_text()})
@@ -324,7 +324,7 @@ check("J1 a /join/ evidence_url gives no permalink (with and without the slash, 
 check("J1 /join is an entry page, a /company/ page is not", R._is_entry_page(JOIN) and R._is_entry_page("https://x.example/join") and not R._is_entry_page(COMPANY))
 check("J2 a real us-business.info company page is still a permalink; join, search and a state index are not", R._permalink(row("j", "us-business.info", "live", COMPANY)) == COMPANY and not any(_L.is_permalink("us-business.info", u) for u in (JOIN, "https://us-business.info/search/?q=x", "https://us-business.info/directory/ky/")))
 check("J2 listing_url wins over a /join/ evidence_url", R._permalink(row("j", "us-business.info", "submitted", JOIN, listing_url=COMPANY)) == COMPANY)
-SU = R.search_url_for("us-business.info", IDENT)
+SU = R.search_url_for("us-business.info", IDENT, "SCC")
 check("J3 us-business.info has a public search URL built from the business name", SU and SU.startswith("https://us-business.info/search/?q=") and "Alder" in SU, str(SU))
 # J3a card found on the search: the form is never fetched, the card is read
 card = [{"href": COMPANY, "text": "Alder Care Consulting & Solutions"}]

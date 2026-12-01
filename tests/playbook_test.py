@@ -178,7 +178,11 @@ check("5 the real Runtime fills placeholders from the identity file + this run (
 ITEMS = [{"id": "s1", "name": "SCC - thumbtack.com", "uris": ["https://www.thumbtack.com/"]}, {"id": "n1", "name": "NM - thumbtack.com", "uris": ["https://www.thumbtack.com/"]},
          {"id": "n2", "name": "NM - bark.com", "uris": []}, {"id": "s2", "name": "SCC - bark.com", "uris": []}]
 check("6 NM resolves 'NM - <domain>'", VI.resolve_item("thumbtack.com", ITEMS, "NM")["id"] == "n1")
-check("6 SCC resolves 'SCC - <domain>' (and is the default)", VI.resolve_item("thumbtack.com", ITEMS, "SCC")["id"] == "s1" and VI.resolve_item("thumbtack.com", ITEMS)["id"] == "s1")
+def _refused(f):
+    try: f()
+    except Exception: return True
+    return False
+check("6 SCC resolves 'SCC - <domain>' (and a call that names no tenant is refused, never defaulted)", VI.resolve_item("thumbtack.com", ITEMS, "SCC")["id"] == "s1" and _refused(lambda: VI.resolve_item("thumbtack.com", ITEMS)))
 def lookup(domain, items, tenant):
     try: return VI.resolve_item(domain, items, tenant)["id"]
     except VI.VaultItemError as e: return str(e)
@@ -193,8 +197,8 @@ check("6 list_items asks the TENANT's vault organization", True)
 seen = []
 class R:  # fake runner: records the argv
     returncode, stdout, stderr = 0, json.dumps({"items": []}), ""
-VI.list_items(lambda cmd, **k: (seen.append(cmd), R)[1], tenant="NM"); VI.list_items(lambda cmd, **k: (seen.append(cmd), R)[1])
-check("6 list_items: NM -> the NM org, default -> 'Senior Care Consulting' org", seen[0][seen[0].index("--organization") + 1] == "Na" + "cke Media" and seen[1][seen[1].index("--organization") + 1] == "Senior Care Consulting", [c[c.index("--organization") + 1] for c in seen])
+VI.list_items(lambda cmd, **k: (seen.append(cmd), R)[1], tenant="NM"); VI.list_items(lambda cmd, **k: (seen.append(cmd), R)[1], tenant="SCC")
+check("6 list_items: NM -> the NM org, SCC -> the Senior Care Consulting org", seen[0][seen[0].index("--organization") + 1] == "Na" + "cke Media" and seen[1][seen[1].index("--organization") + 1] == "Senior Care Consulting", [c[c.index("--organization") + 1] for c in seen])
 out = []
 rc = VI.main(["--domain", "thumbtack.com", "--tenant", "NM"], items=ITEMS, out=out.append, err=out.append)
 check("6 CLI --tenant NM prints the NM item name only", rc == 0 and out == ["NM - thumbtack.com"], out)

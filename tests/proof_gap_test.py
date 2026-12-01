@@ -218,7 +218,7 @@ class GetDB(FakeDB):
         if method == "GET": return self.rows
 T.db_proof_by_directory = REAL_DBP   # the real reader for the GET tests below
 gdb = GetDB([dict(directory="a.example", **GOOD), dict(directory="b.example", proof_url=None, proof_nap=None, proof_at=None, proof_nap_match=None, build_action=None)])
-got = T.db_proof_by_directory(gdb)
+got = T.db_proof_by_directory(gdb, client="SCC")
 check("P10 db_proof_by_directory is one read-only GET of the Proof columns", [c[0] for c in gdb.calls] == ["GET"] and "ce_directory_status" in gdb.calls[0][1] and "biz=eq.SCC" in gdb.calls[0][1] and got["a.example"] == GOOD)
 ql = {"fix_queue": [row("a", "live", directory="a.example"), row("b", "live", directory="b.example"), row("c", "live", directory="c.example")]}
 miss = dict(T.live_rows_missing_proof(ql, got))

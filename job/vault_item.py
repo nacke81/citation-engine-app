@@ -37,6 +37,12 @@ class VaultItemError(Exception):
     pass
 
 
+def _need(tenant, what):
+    """t_53e7125a: a vault call MUST name its tenant. Never the default business's organization (a caller that forgot would read another client's items)."""
+    try: return BZ.need(tenant, what)
+    except BZ.BusinessError as e: raise VaultItemError("refused: %s" % e) from None
+
+
 def registrable(host):
     """eTLD+1 without a suffix list (same rule as the fill helper): last two labels, three for co.uk-style."""
     h = (host or "").lower().strip(".")
@@ -61,7 +67,7 @@ def _uri_domains(item):
 
 def _tenant_items(tenant, items):
     """The tenant lock: drop every item named with ANOTHER tenant's prefix before any ranking (so a looser name, URI or brand match cannot reach it)."""
-    tenant = tenant or BZ.default_code()
+    tenant = _need(tenant, "vault_item")
     if tenant not in TENANT_PREFIX: sync_tenants()
     if tenant not in TENANT_PREFIX: raise VaultItemError("refused: unknown tenant %r" % (tenant,))
     others = [p for t, p in TENANT_PREFIX.items() if t != tenant]
@@ -70,7 +76,7 @@ def _tenant_items(tenant, items):
 
 def resolve_item(domain, items, tenant=None):
     """-> the one matching item dict for this tenant. VaultItemError('not-found' / 'item-not-unique') otherwise."""
-    tenant = tenant or BZ.default_code()
+    tenant = _need(tenant, "vault_item")
     items = _tenant_items(tenant, items)
     dom = registrable(domain)
     if not dom: raise VaultItemError("not-found: no domain")
@@ -92,7 +98,7 @@ def resolve_item(domain, items, tenant=None):
 def list_items(runner=None, node="node", script=None, timeout=180, tenant=None):
     """Item ids / names / uris of the tenant's org Citations collection via vault_resolve.cjs. No passwords. Raises VaultItemError on a vault problem."""
     import build_runner as B
-    tenant = tenant or BZ.default_code()
+    tenant = _need(tenant, "vault_item")
     if tenant not in TENANT_ORG: sync_tenants()
     if tenant not in TENANT_ORG: raise VaultItemError("refused: unknown tenant %r" % (tenant,))
     cmd = [node, script or RESOLVE_JS, "--organization", TENANT_ORG[tenant], "--collection", B.COLLECTION, "--fill-js", B.FILL_JS]
@@ -108,7 +114,7 @@ def list_items(runner=None, node="node", script=None, timeout=180, tenant=None):
 
 def resolve_for_domain(domain, runner=None, items=None, tenant=None):
     """-> (item_id, item_name). Name only is safe to print."""
-    tenant = tenant or BZ.default_code()
+    tenant = _need(tenant, "vault_item")
     it = resolve_item(domain, items if items is not None else list_items(runner, tenant=tenant), tenant)
     return it["id"], it["name"]
 
@@ -116,14 +122,17 @@ def resolve_for_domain(domain, runner=None, items=None, tenant=None):
 SET_JS = os.path.join(HERE, "vault_set_password.cjs")
 
 
-def set_password(domain, password, runner=None, items=None, node="node", timeout=240):
+def set_password(domain, password, runner=None, items=None, node="node", timeout=240, tenant=None):
     """t_2d15878c: put a NEW password (after a site reset) into the ONE existing item for `domain`. Never creates an item: the item is resolved first
     (not-found / ambiguous = VaultItemError, nothing written). The password goes to vault_set_password.cjs on STDIN only (never argv, never printed).
     -> the item NAME (safe to print)."""
     if not password or len(password) < 8: raise VaultItemError("refused: empty or short password")
-    it = resolve_item(domain, items if items is not None else list_items(runner))
+    tenant = _need(tenant, "vault_item.set_password")   # t_53e7125a: the tenant names the item AND the organization it is written in
+    it = resolve_item(domain, items if items is not None else list_items(runner, tenant=tenant), tenant)
+    if tenant not in TENANT_ORG: sync_tenants()
+    if tenant not in TENANT_ORG: raise VaultItemError("refused: no vault_org for tenant %r" % (tenant,))
     import build_runner as B
-    cmd = [node, SET_JS, "--item-id", it["id"], "--organization", B.ORG, "--collection", B.COLLECTION, "--fill-js", B.FILL_JS]
+    cmd = [node, SET_JS, "--item-id", it["id"], "--organization", TENANT_ORG[tenant], "--collection", B.COLLECTION, "--fill-js", B.FILL_JS]
     r = (runner or subprocess.run)(cmd, input=password, capture_output=True, text=True, timeout=timeout)
     if getattr(r, "returncode", 1) != 0:
         e = ((getattr(r, "stderr", "") or "") + (getattr(r, "stdout", "") or "")).strip()
@@ -145,7 +154,7 @@ def main(argv=None, runner=None, items=None, out=print, err=None, stdin=None):
     err = err or (lambda m: print(m, file=sys.stderr))
     if n.set_password_from_stdin:
         pw = ((stdin or sys.stdin).read() or "").rstrip("\r\n")
-        try: name = set_password(n.domain, pw, runner=runner, items=items)
+        try: name = set_password(n.domain, pw, runner=runner, items=items, tenant=n.tenant)
         except VaultItemError as e:
             err("REFUSED: %s" % e); return 1
         out("password updated in the existing item: %s" % name)

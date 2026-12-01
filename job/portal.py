@@ -226,7 +226,7 @@ def count_proof(rows, proof_by_dir=None):
     PortalWriteError('proof read failed: ...'), which refuses the SCC write: never publish an unproven number. portal_publish logs PORTAL WRITE FAILED with this text."""
     import transitions as T
     if proof_by_dir is None:
-        try: proof_by_dir = T.db_proof_by_directory()
+        try: proof_by_dir = T.db_proof_by_directory(client=BZ.default_code())   # t_53e7125a: the SCC-only portal pull names its business
         except Exception as e: raise PortalWriteError("proof read failed: %s: %s" % (type(e).__name__, e))
     proof = {}
     for r in rows or []:

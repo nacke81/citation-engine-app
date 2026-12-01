@@ -199,7 +199,7 @@ def db_proof_or_none(db=None):
     """Read-only Proof columns from ce_directory_status; None when the sink is off or the read fails (the mirror is skipped, the build is not blocked)."""
     try:
         T = importlib.import_module("transitions")   # lazy, by name (B9: no module-level dependency on the transition writer)
-        return T.db_proof_by_directory(db)
+        return T.db_proof_by_directory(db, client=importlib.import_module("businesses").default_code())   # t_53e7125a: SCC-only tool, says so
     except Exception as e:
         print("MIRROR-PROOF skipped: " + (str(e)[:200] or type(e).__name__), file=sys.stderr, flush=True)
         return None

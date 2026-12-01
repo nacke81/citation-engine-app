@@ -32,7 +32,7 @@ SEARCH = {
 def search_url(directory, ident, biz=None):
     cfg = SEARCH.get(directory)
     if not cfg or not cfg.get("url"): return None
-    x = BZ.biz_ident(ident, biz or BZ.default_code())
+    x = BZ.biz_ident(ident, BZ.need(biz, "lookup search url"))
     return cfg["url"](x.get("short") or x["name"], "%s, %s" % (x["city"], x["st"]))   # the short name: directories index "Senior Care Consulting", not the legal suffix
 
 
@@ -102,7 +102,7 @@ def main(argv=None):
     rc = 0
     try:
         for r in rows:
-            res = lookup(r["directory"], IDENT, canonical, chrome=reader)
+            res = lookup(r["directory"], IDENT, canonical, chrome=reader, biz=BZ.default_code())
             line = {"found": "FOUND %s", "not-found": "NOT FOUND (%s)", "walled": "SEARCH WALLED (%s)", "no-search": "NO PUBLIC SEARCH (%s)", "unreadable": "UNREADABLE (%s)"}[res["status"]]
             print("%-24s | %-18s | %s | search: %s | checked %d" % (r["id"], r["directory"], line % ((res["url"] if res["status"] == "found" else (res["note"] or "")[:90]),), res["search"] or "-", res["checked"]))
             if res["status"] == "found" and n.set_url:

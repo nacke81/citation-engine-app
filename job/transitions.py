@@ -184,7 +184,7 @@ def db_proof_by_directory(db=None, client=None):
     """Read-only GET of the Proof columns in ce_directory_status for one business (`client`, default SCC; t_62f64298 v3 Spike): {directory: {5 proof fields}}. None when the sink is off (CE_DIRECTORIES_WRITE=0)."""
     db = db or (D.DirDB() if D.enabled() else None)
     if db is None: return None
-    client = client or B.default_code()
+    client = B.need(client, "db_proof_by_directory")
     rows = db.call("GET", "ce_directory_status?biz=eq.%s&owner=eq.%s&select=directory,%s" % (client, D._owner(db), ",".join(PROOF_FIELDS)), None, "return=representation") or []
     return {r["directory"]: {k: r.get(k) for k in PROOF_FIELDS} for r in rows if r.get("directory")}
 

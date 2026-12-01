@@ -13,6 +13,7 @@
   "nate_release": false,
   "record_existing": true,
   "queue_overlay": true,
+  "mail_reader": "listings",
   "browser_profile": "build-profile",
   "browser_port": 9333
 }

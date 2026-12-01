@@ -962,9 +962,9 @@ def _bk(row):
 
 
 def mail_scanner(biz, ident):
-    """The approval-mail source for a queue's business: its intake file's `mail_reader` key (relay = the relay file) else the default reader (the shared listings inbox).
+    """The approval-mail source for a queue's business: its intake file's `mail_reader` key (relay = the relay file) (listings = the shared listings inbox); no key = no mail read.
     The name the scanner looks for is the business's own."""
-    return MS.MailScanner(name=B.biz_ident(ident, biz)["name"], reader=(MS.read_relay_messages if B.get(biz).get("mail_reader") == "relay" else None))
+    return MS.MailScanner(name=B.biz_ident(ident, biz)["name"], reader=MS.reader_for(biz))   # t_53e7125a: no mail_reader key = reader None = skip with a logged reason, never a default inbox
 
 
 def queue_biz(q):
@@ -975,13 +975,13 @@ def queue_biz(q):
 
 
 def _bbb_search_url(ident, biz=None):
-    x = B.biz_ident(ident, biz or B.default_code())
+    x = B.biz_ident(ident, B.need(biz, "recheck resolver"))
     return "https://www.bbb.org/search?find_text=%s&find_loc=%s" % (quote(x["name"]), quote("%s, %s" % (x["city"], x["st"])))
 
 
 def resolve_bbb(page, ident, biz=None):
     """Profile URL from a bbb.org search page: a /profile/ link whose card names the business. None when absent."""
-    x = B.biz_ident(ident, biz or B.default_code())
+    x = B.biz_ident(ident, B.need(biz, "recheck resolver"))
     url, kind = L.resolve("bbb.org", page.url, page.links, x["name"], x.get("phones") or ())
     return url if (url and kind == "listing" and "/profile/" in url) else None
 
@@ -996,7 +996,7 @@ RECHECK_SEARCH = {
 def search_url_for(directory, ident, biz=None, cat_rows=None):
     """Name + city search URL on the Directory itself: the create-discovery builder, else the Catalog template ({name},{short},{city},{st}). None when neither exists."""
     from urllib.parse import quote_plus as qp
-    x = B.biz_ident(ident, biz or B.default_code())
+    x = B.biz_ident(ident, B.need(biz, "recheck resolver"))
     if directory in RECHECK_SEARCH:   # t_3ac43137: Directories whose public search is known but not in the create-discovery table
         return RECHECK_SEARCH[directory](x)
     try:
@@ -1035,7 +1035,7 @@ def search_log(search_url, page, how, found):
 
 def resolve_by_search(directory, page, ident, biz=None):
     """A listing permalink from a Directory's own search-results page: a same-host link whose card names the business (listing.resolve). None when absent."""
-    x = B.biz_ident(ident, biz or B.default_code())
+    x = B.biz_ident(ident, B.need(biz, "recheck resolver"))
     url, kind = L.resolve(directory, page.url, page.links, x["name"], x.get("phones") or ())
     host = lambda u: (urlparse(u).netloc or "").lower().replace("www.", "")
     return url if (url and kind == "listing" and host(url) == host(directory if "/" in directory else "https://" + directory) and not _is_entry_page(url)) else None

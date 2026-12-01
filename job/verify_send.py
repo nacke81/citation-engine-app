@@ -576,7 +576,10 @@ class Runtime:
 
     def messages(self, tenant):
         import mail_scan as M
-        return M.read_relay_messages(days=1) if BZ.get(tenant[0]).get("mail_reader") == "relay" else M.read_messages(days=1, folders="all")
+        kind = BZ.get(tenant[0]).get("mail_reader")   # t_53e7125a: no key = no read (was: anything but relay read the shared listings inbox)
+        if kind == "relay": return M.read_relay_messages(days=1)
+        if kind == "listings": return M.read_messages(days=1, folders="all")
+        raise BrowserError("no mail_reader configured for tenant %s; no mailbox read" % (tenant[0],))
 
     @staticmethod
     def _key(m): return (m.get("folder") or "INBOX", str(m.get("uid")))

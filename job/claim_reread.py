@@ -41,7 +41,7 @@ def chrome_reader():
 def read_all(checks, pages, ident, getter=None, day=None, biz=None, rendered=False):
     """-> {directory: {url, http, claim_status, claim_evidence}} for the found rows of one business."""
     links = {(p["biz"], p["directory"]): (p["url"], p.get("links") or []) for p in pages or [] if not p.get("hardneg")}
-    biz = biz or BZ.default_code()
+    biz = BZ.need(biz, "claim_reread.read_all")
     name = BZ.biz_ident(ident, biz)["name"]
     phones = BZ.biz_ident(ident, biz).get("phones") or ()
     out = {}
@@ -73,11 +73,11 @@ def main(argv):
     if "--chrome" in argv:     # the engine's own Chrome, rendered text: needed for the 403 and JS Directories
         getter, close = chrome_reader()
         try:
-            res = read_all(checks, pages, IDENT, getter=getter, rendered=True)
+            res = read_all(checks, pages, IDENT, getter=getter, rendered=True, biz=BZ.default_code())
         finally:
             close()
     else:
-        res = read_all(checks, pages, IDENT)
+        res = read_all(checks, pages, IDENT, biz=BZ.default_code())
     if arg("--out"):
         json.dump(res, open(arg("--out"), "w", encoding="utf-8"), indent=1)
     for d, r in sorted(res.items()):
