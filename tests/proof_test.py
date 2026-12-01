@@ -118,6 +118,15 @@ check("claimed listing, nothing to fix -> claim", res["moved"] and res["moved"][
 p, rid = fresh("submitted"); res, db, fp = run(p, [chk(claim="claimed")])
 check("fix row with wrong field -> fix", res["moved"] and res["moved"][0]["build_action"] == "fix", res)
 
+# t_3ee29d22: the row's own kind wins over the list it sits in
+nmc = {"id": "nm-create-x", "kind": "create", "build_action": "create"}
+check("NM create row in fix_queue (list key fix) -> new", PR.build_action("fix", nmc, None) == "new")
+check("create row, no kind, build_action create -> new", PR.build_action("fix", {"id": "a", "build_action": "create"}, None) == "new")
+check("SCC fix row -> fix", PR.build_action("fix", {"id": "scc-1", "kind": "fix", "wrong_field": "phone"}, None) == "fix")
+check("no own kind, list key create -> new", PR.build_action("create", {"id": "b"}, None) == "new")
+check("stored existing stays existing even on a create row", PR.build_action("fix", dict(nmc, proof={"build_action": "existing"}), None) == "existing")
+check("claim path unchanged", PR.build_action("fix", {"id": "c"}, "claimed") == "claim")
+
 # transition failure leaves the row waiting and reports it
 p, rid = fresh("submitted"); db = FakeDB()
 def boom(*a, **k): raise T.TransitionRefused("no")
