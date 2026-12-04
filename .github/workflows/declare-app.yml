@@ -1,0 +1,11 @@
+# Build Tracker declare-app check (t_b94ddc3c). Fails a PR whose body has no `App:` line.
+# Accepted: `App: <app-id>` or `App: none (<reason>)`. Required status check: `declare-app / declare-app`.
+name: declare-app
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]   # `edited` so fixing the body re-runs the check
+permissions:
+  contents: read
+jobs:
+  declare-app:
+    uses: nacke81/build-tracker/.github/workflows/declare-app.yml@main
