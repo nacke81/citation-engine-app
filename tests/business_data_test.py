@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.pat
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
 os.environ["CE_PORTAL_ENV"] = os.path.join(HERE, "no-such-portal.env")   # t_2ddc7067: fail closed, never the prod portal
 os.environ.pop("CE_RECORD_TRANSITIONS", None)
+os.environ["CE_DIRECTORY_FIT_EXTRA"] = os.path.join(HERE, "fixtures", "directory_fit_zzt.json")   # slice 2: the made-up bakery's Directories are DATA in a fixture file; config/ and job/ are not edited for it
 OK_DIR = os.path.join(HERE, "fixtures", "businesses", "ok"); BAD_DIR = os.path.join(HERE, "fixtures", "businesses", "no_phone")
 TMP = tempfile.mkdtemp()
 os.environ["CE_ZZT_QUEUE"] = os.path.join(TMP, "zzt-fix-queue.json")
@@ -27,6 +28,7 @@ import transitions as T
 import recheck as R
 import release as REL
 import queue_list as QL
+import fit as FIT
 
 def _no_net(*a, **k): raise AssertionError("network call attempted")
 urllib.request.urlopen = _no_net
@@ -132,6 +134,13 @@ res = T.create_row("ZZT", "bakers-example.com", "create", queue_path=qp, today=D
 rid = res["row"]["id"]
 check("G2 create row: prefix from the intake file, kind create, build_action create, cost from the Catalog (free), queued", rid == "zzt-create-bakers-example" and res["row"]["state"] == "queued" and res["row"]["build_action"] == "create" and res["row"]["cost"] == "free", str(res["row"]))
 check("G2 a business row at the SAME time is not created by create_row (the loader owns it); tenant has no portal", T.tenant_of("ZZT")["portal"] is False and T.tenant_of("ZZT")["row_prefix"] == "zzt-")
+_q0, _c0 = open(qp, "rb").read(), len(db.calls)
+_off = raises(lambda: T.create_row("ZZT", "elders-example.com", "create", queue_path=qp, today=DAY, directories=db), T.TransitionRefused)
+_unk = raises(lambda: T.create_row("ZZT", "nowhere-example.com", "create", queue_path=qp, today=DAY, directories=db), T.TransitionRefused)
+check("G2 category: a Directory outside the made-up business's category (bakery) is refused with off-category, before any write (queue bytes equal, 0 database calls)", "off-category" in str(_off) and "bakery" in str(_off) and open(qp, "rb").read() == _q0 and len(db.calls) == _c0, str(_off))
+check("G2 category: a Directory with NO fit data is refused with fit-unknown (unknown is not a fit), before any write", "fit-unknown" in str(_unk) and open(qp, "rb").read() == _q0 and len(db.calls) == _c0, str(_unk))
+check("G2 category control: a Directory that takes any business is accepted for the made-up business (dry run)", T.create_row("ZZT", "anyone-example.com", "create", queue_path=qp, today=DAY, directories=db, dry_run=True)["row"]["state"] == "queued")
+check("G2 category: the category came from the made-up business's intake file (bakery), not a code branch; the same Directory fits the business that names its category", FIT.fit_verdict("elders-example.com", "ZZT")[1] == "off-category" and FIT.fit_verdict("elders-example.com", "SCC")[0] == "fit")
 check("G2 no release, no submit: the row is refused without Nate's stamp", raises(lambda: Q.submit_row(Q.load_all_rows(qp)[0], login, live=True, record=lambda *a, **k: {}), Q.SubmitRefused))
 rel = REL.release(qp, [rid], "t_test0001")
 q = json.load(open(qp)); q["fix_queue"][0]["vaultwarden_item"] = "ZZT - bakers-example.com"; json.dump(q, open(qp, "w"))   # the login item the build run would name

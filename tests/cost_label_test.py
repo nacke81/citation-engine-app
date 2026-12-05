@@ -15,6 +15,7 @@ os.environ["CE_QUEUE"] = os.path.join(TMP, "queue.json")
 os.environ["CE_RUNS"] = tempfile.mkdtemp()
 os.environ["CE_ACTIVITIES_WRITE"] = "0"
 os.environ["CE_DIRECTORIES_WRITE"] = "0"
+os.environ["CE_DIRECTORY_FIT_EXTRA"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "directory_fit_test.json")   # CE v3 slice 2: the invented test domains need fit data (unknown is not a fit)
 os.environ["CE_PORTAL_ENV"] = os.path.join(HERE, "no-such-portal.env")   # fail closed, never the prod portal
 sys.path.insert(0, os.path.join(ROOT, "job"))
 import buildrows as B

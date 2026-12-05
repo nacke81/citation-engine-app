@@ -31,6 +31,7 @@ import walls as W
 import your_turn_gate as YT
 import verify_allowlist as AL
 import businesses as B
+import fit as FIT   # CE v3 slice 2: the ONE category-fit rule; every writer of a queued row asks it first
 
 
 def _resolve_vault_item(directory, items=None, tenant=None):
@@ -656,6 +657,9 @@ def record_transition(client, row_id, new_state, evidence_url=None, note=None, *
         if not evidence_url: raise TransitionRefused("--refresh-url needs --evidence (the final URL after redirects)")
         listing_url = evidence_url
     requeue = new_state == "queued"
+    if requeue:   # CE v3 slice 2: a re-create puts the Directory back in the queue, so the same fit rule applies (refused before any write)
+        try: FIT.require_fit(row["directory"], client)
+        except FIT.FitRefused as e: raise TransitionRefused(str(e))
     if requeue: note = "re-create after rejection: %s" % reason.strip()   # t_d2f75685: logged, never a silent reset (the history entry also carries requeue + reason)
     evidence_url = check_evidence(evidence_url, new_state)
     verify_type = check_verify_type(verify_type, new_state)
@@ -891,6 +895,8 @@ def create_row(client, domain, kind, *, queue_path=None, today=None, dry_run=Fal
     day = today or datetime.date.today().isoformat()
     rid = "%s%s-%s" % (t["row_prefix"] or "", kind, domain.split(".")[0])
     _tenant_lock(client, rid, path)
+    try: FIT.require_fit(domain, client)   # CE v3 slice 2: a Directory the business does not fit (or nobody has recorded) gets no row, before ANY write (not even the Directory row)
+    except FIT.FitRefused as e: raise TransitionRefused(str(e))
     q = _read(path)
     Q.parse_rows(q)
     have = {r.get("directory") for _k, _kd, rows in _row_lists(q) for r in rows}

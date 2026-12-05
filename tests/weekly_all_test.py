@@ -1,5 +1,6 @@
 """Weekly finder covers every Directory in ce_directories (t_716fc9cd). Scrubbed identity, no network, no write."""
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write the prod Directory DB (tests/no_prod_directory_sink_test.py)
+os.environ["CE_DIRECTORY_FIT_EXTRA"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "directory_fit_test.json")   # CE v3 slice 2: the invented test domains need fit data (unknown is not a fit)
 import json, os, sys, tempfile
 from pathlib import Path
 
@@ -93,13 +94,13 @@ _st = {"directory": "botw.org", "last_result": "found", "last_url": "https://bot
 _nm = {"directory": "botw.org", "result": "couldnt_check", "note": "no-method", "url": None}
 _q = {"canonical": {}, "fix_queue": [], "create_rows": []}
 try:
-    _new, _rep = BR.build_rows(_q, [_d], [_st], [_nm], "2026-11-01")
+    _new, _rep = BR.build_rows(_q, [_d], [_st], [_nm], "2026-11-01", biz="SCC")
     _ok = _rep.get("create", 0) == 0 and _rep.get("none", 0) == 1
 except Exception as e:
     _ok = False; _rep = repr(e)
 check("W17 buildrows: no-method check + stored found/match/permalink status gives none, not create", _ok, _rep)
 try:
-    _new, _rep2 = BR.build_rows(_q, [_d], [_st], [dict(_nm, note="blocked")], "2026-11-01")
+    _new, _rep2 = BR.build_rows(_q, [_d], [_st], [dict(_nm, note="blocked")], "2026-11-01", biz="SCC")
     _ok2 = _rep2.get("create", 0) == 1
 except Exception as e:
     _ok2 = False; _rep2 = repr(e)
@@ -118,7 +119,7 @@ try:
     _fdb = _FakeDB()
     _dd, _ss, _cc = BR.load_db_inputs(_fdb)
     _sel = [u for u in _fdb.urls if u.startswith("ce_checks")][0]
-    _new, _rep3 = BR.build_rows(_q, _dd, _ss, _cc, "2026-11-01")
+    _new, _rep3 = BR.build_rows(_q, _dd, _ss, _cc, "2026-11-01", biz="SCC")
     _ok3 = ",note" in _sel and _rep3.get("create", 0) == 0 and _rep3.get("none", 0) == 1
 except Exception as e:
     _ok3 = False; _rep3 = repr(e)

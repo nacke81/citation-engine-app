@@ -10,6 +10,7 @@ os.environ["CE_VERIFY_DIRECTORIES"] = os.path.join(HERE, "verify_directories_fix
 os.environ["CE_VERIFY_DIRECTORIES_LOCAL"] = LOCAL
 os.environ["CE_NO_CARDS"] = "1"
 os.environ["CE_DIRECTORIES_WRITE"] = "0"
+os.environ["CE_DIRECTORY_FIT_EXTRA"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "directory_fit_test.json")   # CE v3 slice 2: the invented test domains need fit data (unknown is not a fit)
 os.environ["CE_ACTIVITIES_WRITE"] = "1"
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json"); os.environ["CE_RUNS"] = tempfile.mkdtemp()
 os.environ.pop("CE_SIGNIN_SEND_WRITE", None)
@@ -149,9 +150,9 @@ check("9e a created row parks on the NM tenant: queued -> needs-human with the Y
 # 10 CLI: --create-row dry run, and the REFUSED line for an SCC client
 buf, err = io.StringIO(), io.StringIO(); pcli = nm_queue()
 with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
-    rc1 = T.main(["--client", "NM", "--create-row", "--domain", "bark.com", "--kind", "create", "--queue", pcli, "--dry-run", "--today", DAY])
-    rc2 = T.main(["--client", "SCC", "--create-row", "--domain", "bark.com", "--kind", "create", "--queue", pcli])
-check("10 CLI create-row dry run prints the row (exit 0); SCC REFUSED (exit 1)", rc1 == 0 and "nm-create-bark" in buf.getvalue() and rc2 == 1 and "REFUSED" in err.getvalue())
+    rc1 = T.main(["--client", "NM", "--create-row", "--domain", "zipleaf.us", "--kind", "create", "--queue", pcli, "--dry-run", "--today", DAY])
+    rc2 = T.main(["--client", "SCC", "--create-row", "--domain", "zipleaf.us", "--kind", "create", "--queue", pcli])
+check("10 CLI create-row dry run prints the row (exit 0); SCC REFUSED (exit 1)", rc1 == 0 and "nm-create-zipleaf" in buf.getvalue() and rc2 == 1 and "REFUSED" in err.getvalue())
 
 print("%d/%d passed" % (sum(ok), len(ok)))
 sys.exit(0 if all(ok) else 1)
