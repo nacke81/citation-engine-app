@@ -1,0 +1,105 @@
+{
+ "_comment": "Test-only fit data for invented domains (CE v3 slice 2). Loaded through CE_DIRECTORY_FIT_EXTRA. Never read in production.",
+ "directories": {
+  "one.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "two.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "dry.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "new.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "n.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "f.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "allbiz.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "senioradvisor.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "smallbusinessusa.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "zipcode2business.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "yplocal.us": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "payingforseniorcare.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "nearfinderus.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "cataloxy.us": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "agingcare.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "usa-co.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "whosinmycity.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "complete.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "fixable.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "x.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "nokey.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "partial.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "waiting.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "dbnull.example": {
+   "any": true,
+   "basis": "invented test domain"
+  },
+  "brand-new-directory.example": {
+   "any": true,
+   "basis": "invented test domain"
+  }
+ }
+}

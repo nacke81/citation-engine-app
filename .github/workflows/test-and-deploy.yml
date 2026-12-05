@@ -201,6 +201,8 @@ jobs:
         run: python tests/fill_signup_urls_test.py
       - name: Category-fit filter (verdicts, batch 7 rows, --write goes through transitions, network mocked)
         run: python tests/fit_test.py
+      - name: Business-category fit (CE v3 slice 2; data table, every queue writer asks first, unknown is not a fit, sweep parks off-category, 8 agency Directories)
+        run: python tests/category_fit_test.py
       - name: Batch 12 (formspecs, live recording, CAPTCHA solve helper, Chrome lease warning, tab sweep)
         run: python tests/batch12_test.py
       - name: Batch 12 resume (nap-incomplete, created-unlisted, acompio/tupalo/showmelocal formspecs, playbook_write)

@@ -1,5 +1,6 @@
 """t_93ae9b6b: the worker that parks a row writes reason_code. Additive: no code given -> the column is never sent."""
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write the prod Directory DB (tests/no_prod_directory_sink_test.py)
+os.environ["CE_DIRECTORY_FIT_EXTRA"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "directory_fit_test.json")   # CE v3 slice 2: the invented test domains need fit data (unknown is not a fit)
 import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "job"))
@@ -83,7 +84,7 @@ D.sync_run([], "2026-11-08", queue=q4, db=StoreDB(store4))
 check("R14 real 4-row shape: codes unchanged after a weekly sync_run", {k: v["reason_code"] for k, v in store4.items()} == want, str(store4))
 
 js = open(os.path.join(ROOT, "site", "reasons.js"), encoding="utf-8").read()
-js_codes = set(re.findall(r"^  (\w+): \{ label:", js, re.M))
+js_codes = set(re.findall(r"^  '?([\w-]+)'?: \{ label:", js, re.M))   # slice 2: off-category / fit-unknown are quoted keys
 derived_only = {"blocked_unknown", "no_result", "unsearchable", "other"}   # read from ce_checks / fallback, never stored
 check("R6 every stored code is a code the page knows", set(D.REASON_CODES) <= js_codes, str(set(D.REASON_CODES) - js_codes))
 check("R7 every page code is either stored or derived-only (the two lists cannot drift)", js_codes - set(D.REASON_CODES) == derived_only, str(js_codes - set(D.REASON_CODES)))

@@ -13,6 +13,7 @@ from urllib.parse import quote_plus as qp, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fsretry as FSR  # noqa: E402
+import fit as FIT  # noqa: E402  (CE v3 slice 2: category fit is asked before a create row is made)
 from core import judge_listing, classify, Result, HttpFetcher  # noqa: E402
 from cfg import S  # noqa: E402
 
@@ -159,10 +160,13 @@ def weekly_merge(queue_path, fetcher=None, day=None, db_proof=None):
     return dec, rows
 
 
-def run_all(fetcher=None, day=None):
+def run_all(fetcher=None, day=None, fit_data=None):
     f = fetcher or HttpFetcher(); day = day or date.today().isoformat(); x = S(BIZ_KEY)
     decisions, rows = {}, []
     for key in CREATE_DIRS:
+        fv, fcode, fbasis = FIT.fit_verdict(key, BIZ_KEY, fit_data)   # CE v3 slice 2: a Directory this business does not fit is not even searched, and makes no create row
+        if fv != "fit":
+            print(key, "skipped", fcode, fbasis, flush=True); continue
         names = [x["name"], x["short"]]
         results = [f.fetch(u, key) for n in names for u in search_urls(key, n)]
         cu = control_url(key); ctrl = f.fetch(cu, key + " control") if cu else None

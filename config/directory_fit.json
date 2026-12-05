@@ -1,0 +1,781 @@
+{
+ "_comment": "Per-Directory category fit (CE v3 slice 2, t_3163e0df). DATA, read in one place: job/fit.py fit_verdict. A business's category is its `category` key in config/businesses/<code>.json. `any: true` = reviewed, takes any business. `categories: [...]` = takes a business whose category equals one of them (trimmed, case-folded); an empty list = reviewed, fits no business we serve yet. A Directory with no entry, or an entry with neither key, is UNKNOWN and is NOT a fit (refused with reason_code fit-unknown). `basis` says why, so a hand check can see the data that decided.",
+ "directories": {
+  "2findlocal.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "8coupons.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "accountantfinder.com": {
+   "categories": [
+    "accounting firm"
+   ],
+   "basis": "Catalog niche-other; CPA / accountants only (fit.py KNOWN)"
+  },
+  "acompio.us": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "activityhero.com": {
+   "categories": [
+    "kids activities provider"
+   ],
+   "basis": "Catalog niche-other; kids activities only (fit.py KNOWN)"
+  },
+  "ailoq.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "allpages.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "alphalegal.com": {
+   "categories": [
+    "law firm"
+   ],
+   "basis": "Catalog category legal: law firm Directory"
+  },
+  "americasbestcompanies.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "angi.com": {
+   "categories": [
+    "home services contractor"
+   ],
+   "basis": "Catalog category home-services: home services contractor Directory"
+  },
+  "aplaceformom.com": {
+   "categories": [
+    "senior care consulting"
+   ],
+   "basis": "Catalog category health-senior-care: senior-care providers and advisors"
+  },
+  "apsense.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "avvo.com": {
+   "categories": [
+    "law firm"
+   ],
+   "basis": "Catalog category legal: law firm Directory"
+  },
+  "b2byellowpages.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "bark.com": {
+   "categories": [
+    "home services contractor"
+   ],
+   "basis": "Catalog category home-services: home services contractor Directory"
+  },
+  "bbb.org": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "bestplumbers.com": {
+   "categories": [
+    "home services contractor"
+   ],
+   "basis": "Catalog category home-services: home services contractor Directory"
+  },
+  "bing.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "bizapedia.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "bizfind.us": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "bizhwy.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "botw.org": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "brownbook.net": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "buildzoom.com": {
+   "categories": [
+    "home services contractor"
+   ],
+   "basis": "Catalog niche-other; contractors only (fit.py KNOWN)"
+  },
+  "businessyab.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "caring.com": {
+   "categories": [
+    "senior care consulting"
+   ],
+   "basis": "Catalog category niche-senior: senior-care providers and advisors"
+  },
+  "cars.com": {
+   "categories": [
+    "auto dealer"
+   ],
+   "basis": "Seed says general, but Cars.com lists auto dealers and vehicles only (by name)"
+  },
+  "chamberofcommerce.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "citylocalpro.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "cityof.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "citysquares.com": {
+   "any": true,
+   "basis": "Catalog category local: a local-business Directory"
+  },
+  "classifiedads.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "clutch.co": {
+   "categories": [
+    "marketing agency"
+   ],
+   "basis": "Seed says general, but Clutch is a B2B agency and services Directory; the NM row already exists"
+  },
+  "com-yellowpages.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "cortera.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "cpadirectory.com": {
+   "categories": [
+    "accounting firm"
+   ],
+   "basis": "Seed says general, but a CPA Directory (by name; same class as accountantfinder.com)"
+  },
+  "cybo.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "cylex.us": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "data-axle.com": {
+   "any": true,
+   "basis": "Catalog category aggregator: a data aggregator that lists any local business"
+  },
+  "dexknows.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "discoverourtown.com": {
+   "any": true,
+   "basis": "Catalog category local: a local-business Directory"
+  },
+  "dnb.com": {
+   "any": true,
+   "basis": "Catalog category aggregator: a data aggregator that lists any local business"
+  },
+  "doctor.com": {
+   "categories": [
+    "healthcare practice"
+   ],
+   "basis": "Catalog health-senior-care; lists doctors and medical practices, not a consulting business"
+  },
+  "earthyp.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "elder-care.us": {
+   "categories": [
+    "senior care consulting"
+   ],
+   "basis": "Catalog category health-senior-care: senior-care providers and advisors"
+  },
+  "elocal.com": {
+   "categories": [
+    "home services contractor"
+   ],
+   "basis": "Catalog category home-services: home services contractor Directory"
+  },
+  "enrollbusiness.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "everydentist.com": {
+   "categories": [
+    "healthcare practice"
+   ],
+   "basis": "Catalog health-senior-care; dentist Directory"
+  },
+  "expressbusinessdirectory.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "ezlocal.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "facebook.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "find-us-here.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "findcarez.com": {
+   "categories": [
+    "senior care consulting"
+   ],
+   "basis": "Catalog category health-senior-care: senior-care providers and advisors"
+  },
+  "findhelp.org": {
+   "categories": [
+    "senior care consulting"
+   ],
+   "basis": "Catalog health-senior-care; social-care finder, offers a provider claim"
+  },
+  "findlaw.com": {
+   "categories": [
+    "law firm"
+   ],
+   "basis": "Catalog category legal: law firm Directory"
+  },
+  "fixr.com": {
+   "categories": [
+    "home services contractor"
+   ],
+   "basis": "Catalog niche-other; contractor cost guides and pros"
+  },
+  "foursquare.com": {
+   "any": true,
+   "basis": "Catalog category aggregator: a data aggregator that lists any local business"
+  },
+  "freebusinesslisting.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "freelistingusa.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "fyple.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "getlistedusa.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "glassdoor.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "golocalpages.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "google.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "happycow.net": {
+   "categories": [
+    "restaurant"
+   ],
+   "basis": "Catalog category restaurant: restaurant Directory"
+  },
+  "healthgrades.com": {
+   "categories": [
+    "healthcare practice"
+   ],
+   "basis": "Catalog health-senior-care; physician and hospital ratings"
+  },
+  "here.com": {
+   "any": true,
+   "basis": "Catalog category aggregator: a data aggregator that lists any local business"
+  },
+  "herenashville.com": {
+   "any": true,
+   "basis": "Catalog category local: a local-business Directory"
+  },
+  "homeadvisor.com": {
+   "categories": [
+    "home services contractor"
+   ],
+   "basis": "Catalog category home-services: home services contractor Directory"
+  },
+  "hopkinschamber.com": {
+   "any": true,
+   "basis": "Catalog local-regional; a county chamber membership (paid; the cost fence decides, not fit)"
+  },
+  "hotfrog.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "hours.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "houzz.com": {
+   "categories": [
+    "home services contractor"
+   ],
+   "basis": "Catalog niche-other; home-improvement pros"
+  },
+  "hub.biz": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "ibdb.us": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "ibegin.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "ikeanded.com": {
+   "any": true,
+   "basis": "Catalog category local-regional: a regional local-business network, any business in the region"
+  },
+  "infobel.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "joomlocal.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "judysbook.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "justia.com": {
+   "categories": [
+    "law firm"
+   ],
+   "basis": "Catalog category legal: law firm Directory"
+  },
+  "justlanded.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "kentuckyizze.com": {
+   "any": true,
+   "basis": "Catalog category local-regional: a regional local-business network, any business in the region"
+  },
+  "kentuckyonline.us": {
+   "any": true,
+   "basis": "Catalog category local-regional: a regional local-business network, any business in the region"
+  },
+  "kompass.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "linkedin.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "listyourbusiness.us": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "listyourself.net": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "loc8nearme.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "localmint.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "localsearch.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "localsolution.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "localstack.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "localstar.org": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "localtunity.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "locanto.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "macraesbluebook.com": {
+   "categories": [
+    "industrial supplier"
+   ],
+   "basis": "Catalog niche-other; industrial suppliers Directory"
+  },
+  "manta.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "maplenmain.com": {
+   "categories": [],
+   "basis": "Catalog niche-other; a paid marketing service, not a listing Directory (t_d7a907d5)"
+  },
+  "mapquest.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "maps.apple.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "merchantcircle.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "merchantsnearby.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "mylocalservices.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "n49.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "nashvegas.com": {
+   "categories": [],
+   "basis": "Catalog niche-other; events and news site, not a listing Directory (t_d7a907d5)"
+  },
+  "nashvilleus.com": {
+   "any": true,
+   "basis": "Catalog category local-regional: a regional local-business network, any business in the region"
+  },
+  "neustarlocaleze.biz": {
+   "any": true,
+   "basis": "Catalog category aggregator: a data aggregator that lists any local business"
+  },
+  "nextdoor.com": {
+   "any": true,
+   "basis": "Catalog category local: a local-business Directory"
+  },
+  "opendi.us": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "openstreetmap.org": {
+   "any": true,
+   "basis": "Catalog category aggregator: a data aggregator that lists any local business"
+  },
+  "opentable.com": {
+   "categories": [
+    "restaurant"
+   ],
+   "basis": "Catalog category restaurant: restaurant Directory"
+  },
+  "pages24.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "parkbench.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "ratemds.com": {
+   "categories": [
+    "healthcare practice"
+   ],
+   "basis": "Catalog health-senior-care; doctor ratings"
+  },
+  "salespider.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "sbdpro.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "senioradvice.com": {
+   "categories": [
+    "senior care consulting"
+   ],
+   "basis": "Catalog category health-senior-care: senior-care providers and advisors"
+  },
+  "seniorly.com": {
+   "categories": [
+    "senior care consulting"
+   ],
+   "basis": "Catalog category health-senior-care: senior-care providers and advisors"
+  },
+  "showmelocal.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "site.cards": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "smartcustomer.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "storeboard.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "superpages.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "threebestrated.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "thumbtack.com": {
+   "categories": [
+    "home services contractor"
+   ],
+   "basis": "Catalog niche-other; home-service pros marketplace"
+  },
+  "tntownsquare.com": {
+   "any": true,
+   "basis": "Catalog category local: a local-business Directory"
+  },
+  "topratedlocal.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "tripadvisor.com": {
+   "categories": [
+    "hospitality and travel business"
+   ],
+   "basis": "Seed says general, but Tripadvisor lists hotels, restaurants and attractions"
+  },
+  "trustpilot.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "tupalo.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "tuugo.us": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "us-business.info": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "us-info.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "usaypage.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "usbizs.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "uscity.net": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "uscolist.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "usdirectory.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "usindex.app": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "uslocaldir.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "verview.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "vetpronetwork.com": {
+   "categories": [
+    "veterinary practice"
+   ],
+   "basis": "Catalog niche-other; veterinary professional network (by name)"
+  },
+  "vitals.com": {
+   "categories": [
+    "healthcare practice"
+   ],
+   "basis": "Catalog health-senior-care; doctor Directory"
+  },
+  "vivinavi.com": {
+   "categories": [
+    "japanese-language business"
+   ],
+   "basis": "Catalog niche-other; Japanese-language Directory (fit.py KNOWN)"
+  },
+  "weddingwire.com": {
+   "categories": [
+    "wedding vendor"
+   ],
+   "basis": "Seed says general, but WeddingWire lists wedding vendors only"
+  },
+  "whatsnearby.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "whatsyourhours.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "where2go.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "yalwa.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "yellow.place": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "yellowbook.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "yellowbot.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "yellowpagecity.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "yellowpages.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "yellowpages.net": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "yellowpagesdirectory.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "yelp.com": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "zipleaf.us": {
+   "any": true,
+   "basis": "Catalog category general: a general local-business Directory"
+  },
+  "zocdoc.com": {
+   "categories": [
+    "healthcare practice"
+   ],
+   "basis": "Catalog health-senior-care; patient booking for medical practices"
+  },
+  "goodfirms.co": {
+   "categories": [
+    "marketing agency"
+   ],
+   "basis": "B2B agency and software-services Directory (agency vertical)"
+  },
+  "upwork.com": {
+   "categories": [
+    "marketing agency"
+   ],
+   "basis": "freelancer and agency marketplace"
+  },
+  "sortlist.com": {
+   "categories": [
+    "marketing agency"
+   ],
+   "basis": "agency-matching marketplace"
+  },
+  "designrush.com": {
+   "categories": [
+    "marketing agency"
+   ],
+   "basis": "agency rankings Directory (marketing, web, design)"
+  },
+  "agencyspotter.com": {
+   "categories": [
+    "marketing agency"
+   ],
+   "basis": "agency Directory"
+  },
+  "agencyvista.com": {
+   "categories": [
+    "marketing agency"
+   ],
+   "basis": "agency Directory"
+  },
+  "expertise.com": {
+   "categories": [
+    "marketing agency"
+   ],
+   "basis": "ranked local-expert and agency Directory"
+  },
+  "techbehemoths.com": {
+   "categories": [
+    "marketing agency"
+   ],
+   "basis": "IT and marketing agency Directory"
+  },
+  "alignable.com": {
+   "any": true,
+   "basis": "small-business network; any local business may join (playbook config/playbooks/alignable.com.verify.json)"
+  },
+  "hubbiz.com": {
+   "any": true,
+   "basis": "general business Directory (same family as hub.biz, Catalog general)"
+  },
+  "apple.com": {
+   "any": true,
+   "basis": "Apple Business Connect; same service as maps.apple.com (Catalog general)"
+  }
+ }
+}
