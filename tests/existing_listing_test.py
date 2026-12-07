@@ -5,6 +5,7 @@ import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write 
 import os, sys, json, re, tempfile, shutil, urllib.request, io, contextlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
+os.environ["CE_DIRECTORY_FIT_EXTRA"] = os.path.join(HERE, "fixtures", "directory_fit_test.json")   # CE v3 slice 2: the invented test domains need fit data (unknown is not a fit)
 os.environ.pop("CE_ACTIVITIES_WRITE", None)
 os.environ["CE_RUNS"] = tempfile.mkdtemp(prefix="ce-runs-")
 sys.path.insert(0, os.path.join(HERE, "..", "job"))

@@ -97,6 +97,10 @@
    "any": true,
    "basis": "invented test domain"
   },
+  "acme.com": {
+   "any": true,
+   "basis": "invented test domain"
+  },
   "brand-new-directory.example": {
    "any": true,
    "basis": "invented test domain"

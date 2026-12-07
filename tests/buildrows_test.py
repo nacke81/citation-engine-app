@@ -133,7 +133,7 @@ bak = r1 and B.backup.__name__ and bak1
 check("B8 backup exists next to the queue and holds the pre-write bytes", bak1 and os.path.exists(bak1) and json.load(open(bak1, encoding="utf-8")) == BASE and bak1.startswith(p + ".bak-"), bak1)
 import create_discovery as CD
 dec = {"acompio.us": dict(state="absent", why="w", on=DAY)}
-mq2 = CD.merge_create_queue(copy.deepcopy(tq), dec, [dict(id="create-acompio", directory="acompio.us", kind="create", state="queued", mike_approval=None)], DAY)
+mq2 = CD.merge_create_queue(copy.deepcopy(tq), dec, [dict(id="create-acompio", directory="acompio.us", kind="create", state="queued", mike_approval=None)], DAY, biz="SCC")
 check("B8 weekly create discovery merge does not double or reset the rows", len(B.counts(mq2)[0]) == len(allr) and mq2["create_queue"]["rows"][0]["state"] == "submitted")
 dry_before = open(p, "rb").read()
 dry_rep, dry_bak = B.apply_file(p, dirs()[:-1], [], checks, DAY, write=False, biz="SCC")

@@ -9,7 +9,7 @@
 Each rule has a check here that goes red when the rule is removed (see evidence/slice-2-mutations.md).
 """
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write the prod Directory DB (tests/no_prod_directory_sink_test.py)
-import copy, hashlib, json, shutil, sys, tempfile, urllib.request
+import copy, contextlib, hashlib, io, json, shutil, sys, tempfile, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, ".."))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
 os.environ["CE_PORTAL_ENV"] = os.path.join(HERE, "no-such-portal.env")   # t_2ddc7067: fail closed, never the prod portal
@@ -213,6 +213,42 @@ check("F5 every categories string is stored trimmed and lower-case (the matcher 
 check("F5 no entry is `any` for a Directory the Catalog marks niche (niche-other and the clinician / home-service / legal / restaurant classes are NOT any-business)",
       not [d for d, e in data.items() if e.get("any") is True and d in {r["domain"] for f in ("directories_seed.json", "directories_hunt_seed.json") for r in json.load(open(os.path.join(ROOT, "db", f), encoding="utf-8")) if r["category"] in ("niche-other", "niche-senior", "health-senior-care", "home-services", "legal", "restaurant")} - {"hopkinschamber.com"}])
 check("F5 reason codes: off-category and fit-unknown are in the stored vocabulary", {"off-category", "fit-unknown"} <= set(D.REASON_CODES))
+
+# ---- F6 the two paths QA t_67de5981 attack 2 found without a fit gate: record_existing and merge_create_queue (t_b8e3f0f1) -------------------
+PROOF = lambda d: dict(proof_url="https://%s/biz/123/senior-care-consulting" % d, proof_nap="Senior Care Consulting | 1 Main St | 502-555-0101", proof_at="2026-12-07T12:00:00Z")
+def ex_queue(name):
+    p = os.path.join(TMP, "f6-" + name, "scc-fix-create-queue.json"); os.makedirs(os.path.dirname(p), exist_ok=True)
+    json.dump({"business": "SCC", "fix_queue": [], "create_queue": {"rows": []}}, open(p, "w")); return p
+def rex(p, dom, db, **kw): return T.record_existing("SCC", dom, queue_path=p, today=DAY, db=db, **dict(PROOF(dom), **kw))
+p6 = ex_queue("neg"); b6 = sha(p6); db6 = Rec(); db6.owner = "owner-1"   # an owner id so an UNGATED path reaches the DB and the check fails by name, not by crash
+m6 = raises(lambda: rex(p6, "goodfirms.co", db6), T.TransitionRefused)
+check("F6 record_existing: goodfirms.co for SCC (NAP proof attached) is REFUSED as off-category, a clear error", m6 and "off-category" in m6 and "goodfirms.co" in m6, str(m6))
+check("F6 record_existing refusal wrote nothing: queue bytes equal, 0 database calls", sha(p6) == b6 and db6.calls == [], str(db6.calls))
+m6d = raises(lambda: rex(p6, "goodfirms.co", Rec(), dry_run=True), T.TransitionRefused)
+check("F6 record_existing --dry-run refuses too (no row is built to show)", bool(m6d) and "off-category" in m6d, str(m6d))
+m6u = raises(lambda: rex(p6, "not-in-the-fit-table.example", Rec()), T.TransitionRefused)
+check("F6 record_existing: a Directory nobody has recorded is refused as fit-unknown (unknown is not a fit)", bool(m6u) and "fit-unknown" in m6u, str(m6u))
+check("F6 record_existing: a business that is not SCC is still refused by its own gate (no row)", bool(raises(lambda: T.record_existing("NM", "goodfirms.co", queue_path=p6, today=DAY, db=Rec(), **PROOF("goodfirms.co")), T.TransitionRefused)))
+r6 = rex(p6, "caring.com", Rec(), dry_run=True)
+check("F6 control: record_existing dry run for an in-category SCC Directory (caring.com) still builds its live row", r6["row"]["directory"] == "caring.com" and r6["row"]["state"] == "live")
+rex(p6, "caring.com", None)   # CE_DIRECTORIES_WRITE=0: queue write only, no DB
+check("F6 control: record_existing for caring.com still writes its one live row to the queue", [r["directory"] for r in json.load(open(p6))["fix_queue"]] == ["caring.com"])
+
+class _Dec: pass
+GF = lambda: dict(id="create-goodfirms", directory="goodfirms.co", kind="create", state="queued", mike_approval=None)
+CA = lambda: dict(id="create-caring", directory="caring.com", kind="create", state="queued", mike_approval=None)
+DEC = {"goodfirms.co": dict(state="absent", why="t"), "caring.com": dict(state="absent", why="t")}
+base = {"create_queue": {"rows": []}, "fix_queue": []}
+buf6 = io.StringIO()
+with contextlib.redirect_stdout(buf6): q6 = CD.merge_create_queue(copy.deepcopy(base), DEC, [GF()], DAY, biz="SCC")
+check("F6 merge_create_queue: a goodfirms.co row for SCC is NOT appended (library callers too), and the refusal is printed with its code", q6["create_queue"]["rows"] == [] and "off-category" in buf6.getvalue(), buf6.getvalue()[:120])
+with contextlib.redirect_stdout(io.StringIO()): q6u = CD.merge_create_queue(copy.deepcopy(base), {}, [dict(GF(), id="create-nokey", directory="unlisted-dir.example")], DAY, biz="SCC")
+check("F6 merge_create_queue: an unlisted Directory row is not appended (fit-unknown)", q6u["create_queue"]["rows"] == [])
+with contextlib.redirect_stdout(io.StringIO()): q6m = CD.merge_create_queue(copy.deepcopy(base), DEC, [GF(), CA()], DAY, biz="SCC")
+check("F6 control: merge_create_queue for SCC with an off-category and an in-category row appends only the in-category one (caring.com)", [r["directory"] for r in q6m["create_queue"]["rows"]] == ["caring.com"])
+q6n = CD.merge_create_queue(copy.deepcopy(base), DEC, [GF()], DAY, biz="NM")
+check("F6 control: merge_create_queue for NM still appends goodfirms.co (the same Directory fits the agency)", [r["directory"] for r in q6n["create_queue"]["rows"]] == ["goodfirms.co"])
+check("F6 merge_create_queue: no business named is an error, never the default business", bool(raises(lambda: CD.merge_create_queue(copy.deepcopy(base), DEC, [GF()], DAY), TypeError)) and bool(raises(lambda: CD.merge_create_queue(copy.deepcopy(base), DEC, [GF()], DAY, biz=None), B.BusinessError)))
 
 print("\n%d/%d passed" % (sum(ok), len(ok)))
 sys.exit(0 if all(ok) else 1)

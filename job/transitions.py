@@ -937,6 +937,8 @@ def record_existing(client, domain, *, proof_url=None, proof_nap=None, proof_at=
     if not tenant_of(client)["record_existing"]: raise TransitionRefused("--record-existing is not open for %s (got %r)" % (client, client))
     domain = str(domain or "").strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9\-]*(\.[a-z0-9][a-z0-9\-]*)+", domain): raise TransitionRefused("domain %r is not a bare domain like example.com" % (domain,))
+    try: FIT.require_fit(domain, client)   # CE v3 slice 2 (t_b8e3f0f1): a NAP proof does not make an off-category / unknown Directory a fit; refused before any row, lock, DB call or write (dry run too)
+    except FIT.FitRefused as e: raise TransitionRefused(str(e))
     proof = check_proof(dict(proof_url=proof_url, proof_nap=proof_nap, proof_at=proof_at, proof_nap_match=proof_nap_match, build_action="existing"), client)
     if not _host_ok(proof["proof_url"], domain): raise TransitionRefused("proof_url host must be %s or a subdomain of it, got %r" % (domain, proof["proof_url"]))
     t = tenant_of(client)
