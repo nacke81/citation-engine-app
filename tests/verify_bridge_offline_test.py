@@ -9,6 +9,7 @@ os.environ["CE_VERIFY_DIRECTORIES"] = os.path.join(HERE, "verify_directories_fix
 os.environ["CE_NO_CARDS"] = "1"
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json"); os.environ["CE_RUNS"] = tempfile.mkdtemp()
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "job"))
+import os as _fo; _fo.environ["CE_PORTAL_ENV"] = _fo.path.join(_fo.path.dirname(_fo.path.abspath(__file__)), "no-such-portal.env")  # fail closed, never the prod portal
 import verify_fakes as F
 import verify_bridge as B
 import portal as P
