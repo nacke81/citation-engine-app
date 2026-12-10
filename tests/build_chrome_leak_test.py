@@ -235,7 +235,7 @@ for flag in ('"--reap"', '"--older-than-minutes"', "if n.reap: return reap(n.old
     check("6 build_chrome.py main wires " + flag, flag in src)
 check("6 --reap starts no Chrome (returns before window_count)", src.index("if n.reap") < src.index("before = window_count()"))
 check("6 code under test calls taskkill only through the injected runner", "os.system" not in src and "Popen" not in src)
-ci = open(os.path.join(HERE, "..", ".github", "workflows", os.listdir(os.path.join(HERE, "..", ".github", "workflows"))[0]), encoding="utf-8").read()
+ci = open(os.path.join(HERE, "..", ".github", "workflows", "test-and-deploy.yml"), encoding="utf-8").read()
 check("CI runs this file", "tests/build_chrome_leak_test.py" in ci)
 
 # ---- 7 job accounting layout + real Job Object (t_15f7ec86 round 3) ----------------------------------------------------------------------------------

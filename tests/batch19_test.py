@@ -166,7 +166,7 @@ rs = open(os.path.join(JOB, "recheck.py"), encoding="utf-8").read()
 check("5 the CLI has --backoff-only and it never overrides --write", "--backoff-only" in rs and "backoff_only=n.backoff_only and not n.write" in rs)
 
 wf = os.path.join(HERE, "..", ".github", "workflows")
-ci = open(os.path.join(wf, os.listdir(wf)[0]), encoding="utf-8").read()
+ci = open(os.path.join(wf, "test-and-deploy.yml"), encoding="utf-8").read()
 check("CI runs this file", "tests/batch19_test.py" in ci)
 
 print("\n%d passed, %d failed" % (sum(ok), len(ok) - sum(ok)))

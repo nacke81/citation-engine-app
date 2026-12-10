@@ -160,7 +160,7 @@ check("5 BACKOFF_DAYS is 2", R.BACKOFF_DAYS == 2 and src.count("_backoff(") >= 5
 
 # ---- CI wiring ------------------------------------------------------------------------------------------------------------------------------------------
 wf = os.path.join(HERE, "..", ".github", "workflows")
-ci = open(os.path.join(wf, os.listdir(wf)[0]), encoding="utf-8").read()
+ci = open(os.path.join(wf, "test-and-deploy.yml"), encoding="utf-8").read()
 check("CI runs this file", "tests/batch18_test.py" in ci)
 
 print("\n%d passed, %d failed" % (sum(ok), len(ok) - sum(ok)))
