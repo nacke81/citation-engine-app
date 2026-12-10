@@ -63,6 +63,19 @@ for mode, want in (("dns", "URLError getaddrinfo"), ("timeout", "URLError timeou
     check("1 %s: every failed line names a class beyond PortalWriteError" % mode,
           all(want in l for l in text.splitlines() if " failed:" in l and "card" not in l), [l for l in text.splitlines() if " failed:" in l][:1])
 
+# ---- 1b. fallback: an exception with NO network class in its chain -> the type name only, never its text ----------------------------
+class StubPortal:
+    def __init__(self, exc): self.exc = exc
+    def call(self, method, path, body=None, prefer=None): raise self.exc
+HOSTBODY = "https://example.invalid/rest/v1/rpc/x body-secret-payload " + KEY
+for label, exc, tname in (("PortalWriteError plain message", P.PortalWriteError(HOSTBODY), "PortalWriteError"), ("RuntimeError plain message", RuntimeError(HOSTBODY), "RuntimeError")):
+    reset_state(); sp = StubPortal(exc)
+    _, text = quiet(B.run_pass, sp, B.VerifyRpc(sp), F.NOW, lambda *a, **k: object(), F.FakeCards())
+    failed = [l for l in text.splitlines() if " failed:" in l and "card" not in l]
+    check("1b %s: logged as the type name" % label, bool(failed) and all(l.rstrip().endswith("failed: %s: %s" % (tname, tname)) for l in failed), failed[:1])
+    check("1b %s: no key, no body, no host in the log" % label, KEY not in text and "SECRETKEY" not in text and "body-secret" not in text and "example.invalid" not in text and "rest/v1" not in text)
+    check("1b %s: not counted as unreachable" % label, not os.path.exists(B._state_path()) or state()["consecutive"] == 0)
+
 # ---- 2. consecutive unreachable passes -> one card ---------------------------------------------------------------------------------
 reset_state(); cards = F.FakeCards()
 def offline_keys(): return [k for k in cards.by_key if k.startswith("verify-bridge-offline:")]
@@ -80,6 +93,9 @@ check("2 card text has no key and no body", KEY not in " ".join(argv) and "XX000
 check("2 pass 3 logs the unreachable count", "pass 3 in a row" in t3)
 for _ in range(3): pass_("dns", cards)
 check("2 no duplicate while the outage lasts (6 passes, 1 card; state alerted)", len(offline_keys()) == 1 and state()["alerted"] is True and state()["consecutive"] == 6)
+# FakeCards dedupes by key, so the key count above proves only the fake. The runner itself must be launched ONCE (guards `and not st["alerted"]`).
+offline_argvs = [a for a in cards.argvs if any(x.startswith("Verify bridge offline") for x in a)]
+check("2 the card runner was launched exactly once across 6 dead passes (no relaunch, not just a deduped key)", len(offline_argvs) == 1, len(offline_argvs))
 # state survives a fresh read (separate process shape): it is a file under logs/
 check("2 state file is under the logs dir", B._state_path().startswith(os.environ["CE_LOGS"]) and os.path.exists(B._state_path()))
 # recovery
