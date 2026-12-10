@@ -235,7 +235,7 @@ check("7 the generated SQL and create_discovery carry the same host; no www.enro
 
 # ---- CI --------------------------------------------------------------------------------------------------------------------------------------------
 wf = os.path.join(ROOT, ".github", "workflows")
-ci = open(os.path.join(wf, os.listdir(wf)[0]), encoding="utf-8").read()
+ci = open(os.path.join(wf, "test-and-deploy.yml"), encoding="utf-8").read()
 check("CI runs this file", "tests/batch20_test.py" in ci)
 
 print("\n%d passed, %d failed" % (sum(ok), len(ok) - sum(ok)))

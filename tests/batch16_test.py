@@ -399,7 +399,7 @@ mig = open(os.path.join(HERE, "..", "docs", "portal-client-email-verification.md
 check("7 the portal migration needed first is written down (the portal repo, additive CHECK widening)", "client-email" in mig and "citation_verification_verification_type_check" in mig)
 
 # ---- skill + ci wiring ------------------------------------------------------------------------------------------------------------------------
-ci = open(os.path.join(HERE, "..", ".github", "workflows", os.listdir(os.path.join(HERE, "..", ".github", "workflows"))[0]), encoding="utf-8").read()
+ci = open(os.path.join(HERE, "..", ".github", "workflows", "test-and-deploy.yml"), encoding="utf-8").read()
 check("CI runs this file", "tests/batch16_test.py" in ci)
 
 print("\n%d passed, %d failed" % (sum(ok), len(ok) - sum(ok)))
