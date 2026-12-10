@@ -28,7 +28,7 @@ Rules this module holds:
   * Sweeper: requested/starting older than 10 minutes -> finish_code_request('could_not_start','timeout') and ONE Kanban card
     (idempotency key verify-now:<request_id>). Nothing stays in 'starting' forever.
 """
-import contextlib, datetime, os, re, subprocess, sys, time
+import contextlib, datetime, json, os, re, socket, ssl, subprocess, sys, time, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -61,6 +61,64 @@ _spawner = None       # tests inject a fake; None means subprocess.Popen
 
 class BridgeError(Exception):
     pass
+
+
+# ---- t_6e1f9668: what a failed portal call looked like, and whether the portal was reachable at all ----------------------------------
+OFFLINE_PASSES = 3   # unreachable passes in a row before ONE alert card
+OFFLINE_STATE = "verify-bridge-outage.json"   # under the logs dir: {consecutive, since, alerted}
+
+
+def _chain(e):
+    seen = []
+    while e is not None and len(seen) < 8 and e not in seen:
+        seen.append(e)
+        r = getattr(e, "reason", None) if isinstance(e, urllib.error.URLError) else None   # URLError keeps the socket error in .reason
+        e = r if isinstance(r, BaseException) else (e.__cause__ or e.__context__)
+    return seen
+
+
+def _kind(x):
+    """Short allowlisted class for one exception. Never str(x): it can carry a URL, a body or a key."""
+    if isinstance(x, urllib.error.HTTPError): return "HTTPError %s" % (x.code if isinstance(x.code, int) else "?")
+    if isinstance(x, socket.gaierror): return "getaddrinfo"
+    if isinstance(x, (socket.timeout, TimeoutError)): return "timeout"
+    if isinstance(x, ConnectionRefusedError): return "refused"
+    if isinstance(x, ConnectionResetError): return "reset"
+    if isinstance(x, ssl.SSLError): return "ssl"
+    return None
+
+
+def reason(e):
+    """-> 'HTTPError 503' | 'URLError getaddrinfo' | 'URLError timeout' | ... | the type name. Walks PortalWriteError's wrapped cause."""
+    chain = _chain(e)
+    for x in chain:
+        if isinstance(x, urllib.error.HTTPError): return _kind(x)
+    for x in chain:
+        k = _kind(x)
+        if k: return ("URLError " + k) if any(isinstance(y, urllib.error.URLError) for y in chain) else k
+    for x in chain:
+        if isinstance(x, urllib.error.URLError): return "URLError"
+    return type(e).__name__
+
+
+def unreachable(e):
+    """True when no answer came back from the portal (DNS, refused, reset, timeout, TLS, any socket error). An HTTP status is an answer."""
+    chain = _chain(e)
+    if any(isinstance(x, urllib.error.HTTPError) for x in chain): return False
+    return any(isinstance(x, (urllib.error.URLError, OSError)) for x in chain)
+
+
+class _Watch:
+    """Wraps the portal for one pass: counts calls that got no answer and calls that did."""
+    def __init__(self, portal): self._p, self.down, self.up = portal, 0, 0
+    def __getattr__(self, n): return getattr(self._p, n)
+    def call(self, *a, **kw):
+        try: r = self._p.call(*a, **kw)
+        except Exception as e:
+            if unreachable(e): self.down += 1
+            else: self.up += 1
+            raise
+        self.up += 1; return r
 
 
 def log(msg):
@@ -142,8 +200,8 @@ class VerifyRpc:
     def _rpc(self, name, body):
         try:
             return self.portal.call("POST", "rpc/" + name, body)
-        except Exception as e:   # PortalWriteError text is scrubbed of the key, but keep only the type anyway
-            raise BridgeError("%s failed: %s" % (name, type(e).__name__))
+        except Exception as e:   # PortalWriteError text is scrubbed of the key, but log only the type + a short reason class (t_6e1f9668)
+            raise BridgeError("%s failed: %s: %s" % (name, type(e).__name__, reason(e)))
 
     def claim(self):
         got = self._rpc("claim_code_request", {})
@@ -428,6 +486,20 @@ def stale_post_send(portal, now, after_s=POST_SEND_SWEEP_S):
     return out
 
 
+def _close_stale(rid, status, age, fstatus, fcode, card, rpc, card_runner=None, armer=None):
+    """The one close path for a stuck row: finish it, card it, disarm the NM line. Shared by sweep() and dispatch() (t_6e1f9668)."""
+    try:
+        rpc.finish(rid, fstatus, fcode)
+    except BridgeError as e:
+        log("sweep finish failed for %s: %s" % (rid, e))   # the card still goes out below: a stuck row must reach a person
+    if card: file_card(rid, status, age, runner=card_runner)
+    if armer is not None:
+        try:
+            if armer.armed_request() == rid: armer.disarm(rid)
+        except Exception as e: log("sweep disarm failed for %s: %s" % (rid, type(e).__name__))
+    log("swept %s from %s after %dm: %s/%s" % (rid, status, int(age // 60), fstatus, fcode))
+
+
 def sweep(portal, rpc, now=None, card_runner=None, armer=None):
     """`armer` (t_282b646e): a swept request that still holds the NM line's arm window is disarmed (its send run died without its own disarm). Never fatal."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
@@ -435,23 +507,14 @@ def sweep(portal, rpc, now=None, card_runner=None, armer=None):
     try:
         rows = [(rid, st, age, "could_not_start", "timeout", True) for rid, st, age in stale_requests(portal, now)]
     except Exception as e:
-        log("sweep list failed: %s" % type(e).__name__); rows = []
+        log("sweep list failed: %s: %s" % (type(e).__name__, reason(e))); rows = []
     try:
         for rid, st, age in stale_post_send(portal, now):
             rows.append((rid, st, age, "failed", POST_SEND_FAIL[st], st == "checking"))
     except Exception as e:
-        log("sweep post-send list failed: %s" % type(e).__name__)
+        log("sweep post-send list failed: %s: %s" % (type(e).__name__, reason(e)))
     for rid, status, age, fstatus, fcode, card in rows:
-        try:
-            rpc.finish(rid, fstatus, fcode)
-        except BridgeError as e:
-            log("sweep finish failed for %s: %s" % (rid, e))   # the card still goes out below: a stuck row must reach a person
-        if card: file_card(rid, status, age, runner=card_runner)
-        if armer is not None:
-            try:
-                if armer.armed_request() == rid: armer.disarm(rid)
-            except Exception as e: log("sweep disarm failed for %s: %s" % (rid, type(e).__name__))
-        log("swept %s from %s after %dm: %s/%s" % (rid, status, int(age // 60), fstatus, fcode))
+        _close_stale(rid, status, age, fstatus, fcode, card, rpc, card_runner, armer)
         done.append(rid)
     return done
 
@@ -487,11 +550,18 @@ def _stamp_pickup(req, row):
              channel=req.get("channel"), send_mode=ent.get("send"))
 
 
-def dispatch(req, portal, rpc, res, busy, spawner=None):
+def dispatch(req, portal, rpc, res, busy, spawner=None, now=None, card_runner=None, armer=None):
     """Fence one claimed request, then start its send run unless its tenant is busy. A busy tenant's request stays in 'starting'
     (no finish, no card) and is retried by the next pass; the sweeper still ends it at 10 minutes."""
-    verdict, _row = fence(req, portal)
     rid = req.get("id")
+    t_req = _parse(req.get("requested_at"))
+    age = ((now or datetime.datetime.now(datetime.timezone.utc)) - t_req).total_seconds() if t_req else 0
+    if rid and age >= SWEEP_AFTER_S:   # t_6e1f9668: past the portal's could_not_start window; a send run would only be refused later. Close it, do not start.
+        log("not starting %s: request is %dm old, past the %dm window; sweeping it" % (rid, int(age // 60), SWEEP_AFTER_S // 60))
+        _close_stale(rid, req.get("status") or "starting", age, "could_not_start", "timeout", True, rpc, card_runner, armer)
+        res.setdefault("swept", []).append(rid)
+        return
+    verdict, _row = fence(req, portal)
     if verdict != "ok":
         log("refused %s: %s" % (rid, verdict))
         res["refused"].append((rid, verdict))
@@ -520,27 +590,94 @@ def dispatch(req, portal, rpc, res, busy, spawner=None):
 def run_pass(portal=None, rpc=None, now=None, spawner=None, card_runner=None, armer=None):
     """-> {"swept": [ids], "started": [ids], "refused": [(id, verdict)], "deferred": [ids]}. Sweeps first so a stuck row is never
     starved by new claims. Then retries deferred rows (starting, no run started yet), then claims new ones."""
-    portal = portal or P.Portal(*P.load_portal_env())
+    portal = _Watch(portal or P.Portal(*P.load_portal_env()))
     rpc = rpc or VerifyRpc(portal)
+    try: return _run_pass(portal, rpc, now, spawner, card_runner, armer)
+    finally:
+        try: track_outage(portal.down, portal.up, now, card_runner)
+        except Exception as e: log("outage tracking failed: %s" % type(e).__name__)
+
+
+# ---- t_6e1f9668: consecutive unreachable passes -> one alert card, a recovery line ----------------------------------------------------
+def _state_path():
+    import sitegate
+    return os.path.join(sitegate.logs_dir(), OFFLINE_STATE)
+
+
+def _read_state():
+    try:
+        with open(_state_path(), encoding="utf-8") as f: d = json.load(f)
+        return {"consecutive": int(d.get("consecutive") or 0), "since": str(d.get("since") or ""), "alerted": bool(d.get("alerted"))}
+    except Exception:
+        return {"consecutive": 0, "since": "", "alerted": False}
+
+
+def _write_state(st):
+    p = _state_path(); os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f: json.dump(st, f)
+    os.replace(tmp, p)
+
+
+def offline_card_argv(since):
+    import postcard_step as PS
+    t = _parse(since)
+    shown = t.astimezone().strftime("%Y-%m-%d %H:%M %Z").strip() if t else since
+    title = "Verify bridge offline: portal unreachable since %s" % shown
+    body = ("The Verify Now bridge could not reach the portal for %d passes in a row (first failure %s). Clicks sent in this time wait and are swept as could_not_start/timeout. "
+            "Next step: check the agent box (network or DNS, VPN, sleep or reboot, the bridge scheduled task). The bridge logs a recovery line when the portal answers again. "
+            "This card carries no key, no request body and no code." % (OFFLINE_PASSES, shown))
+    return [PS._hermes_exe(), "-p", PS.REVIEWER, "kanban", "--board", PS.REVIEWER, "create", title, "--assignee", PS.REVIEWER,
+            "--workspace", "scratch", "--idempotency-key", "verify-bridge-offline:%s" % since, "--body", body]
+
+
+def file_offline_card(since, runner=None):
+    if os.environ.get("CE_NO_CARDS") == "1" and runner is None and _card_runner is None:
+        log("offline card skipped (CE_NO_CARDS)"); return False
+    try:
+        (runner or _card_runner or subprocess.run)(offline_card_argv(since), capture_output=True, timeout=CARD_TIMEOUT_S, check=True)
+        return True
+    except Exception as e:
+        log("offline card failed: %s" % type(e).__name__); return False
+
+
+def track_outage(down, up, now=None, card_runner=None):
+    """One call per pass. down = portal calls with no answer, up = calls that got an answer (any HTTP status).
+    Unreachable pass = down > 0 and up == 0. Answered pass (up > 0) ends an outage. No calls at all: state unchanged."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    st = _read_state()
+    if down > 0 and up == 0:
+        if st["consecutive"] == 0: st["since"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        st["consecutive"] += 1
+        log("portal unreachable: pass %d in a row since %s" % (st["consecutive"], st["since"]))
+        if st["consecutive"] >= OFFLINE_PASSES and not st["alerted"]:
+            st["alerted"] = file_offline_card(st["since"], runner=card_runner)
+        _write_state(st)
+    elif up > 0 and st["consecutive"] > 0:
+        log("portal reachable again after %d unreachable passes since %s" % (st["consecutive"], st["since"]))
+        _write_state({"consecutive": 0, "since": "", "alerted": False})
+
+
+def _run_pass(portal, rpc, now, spawner, card_runner, armer):
     res = {"swept": sweep(portal, rpc, now, card_runner, armer), "started": [], "refused": [], "deferred": [], "first_use": []}
     try: res["first_use"] = file_first_use_cards(portal, card_runner)   # never blocks claim or dispatch
-    except Exception as e: log("first-use cards failed: %s" % type(e).__name__)
+    except Exception as e: log("first-use cards failed: %s: %s" % (type(e).__name__, reason(e)))
     busy = set()   # tenants this pass already started a run for (the new run may not hold its lock yet)
     try: prune_markers()
     except Exception as e: log("marker prune failed: %s" % type(e).__name__)
     try:
         waiting = [r for r in starting_requests(portal) if r.get("id") and UUID_RE.match(str(r["id"])) and not was_started(r["id"])]
     except Exception as e:
-        log("deferred list failed: %s" % type(e).__name__); waiting = []
+        log("deferred list failed: %s: %s" % (type(e).__name__, reason(e))); waiting = []
     for req in waiting:
-        dispatch(req, portal, rpc, res, busy, spawner)
+        dispatch(req, portal, rpc, res, busy, spawner, now, card_runner, armer)
     for _ in range(MAX_CLAIMS_PER_PASS):
         try:
             req = rpc.claim()
         except BridgeError as e:
             log(str(e)); break
         if not req: break
-        dispatch(req, portal, rpc, res, busy, spawner)
+        dispatch(req, portal, rpc, res, busy, spawner, now, card_runner, armer)
     return res
 
 
@@ -574,7 +711,7 @@ def file_first_use_cards(portal, card_runner=None):
     try:
         rows = first_use_rows(portal)
     except Exception as e:
-        log("first-use list failed: %s" % type(e).__name__); return done
+        log("first-use list failed: %s: %s" % (type(e).__name__, reason(e))); return done
     for r in rows:
         rid = r["id"]
         if os.path.exists(_seen_marker(rid)): continue
