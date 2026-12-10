@@ -313,7 +313,7 @@ check("Runtime.login_username is None on unreadable output", rtr.login_username(
 src = open(os.path.join(HERE, "..", "job", "verify_send.py"), encoding="utf-8").read()
 check("CE_VERIFY_LOGIN_EMAIL_* and the identity listing_email path are gone", "CE_VERIFY_LOGIN_EMAIL" not in src and "listing_email" not in src and "def login_email" not in src)
 js = open(os.path.join(HERE, "..", "job", "vault_username.cjs"), encoding="utf-8").read()
-check("vault_username.cjs prints the username only and clears the password", "password = undefined" in js and "console.log(JSON.stringify({ username }))" in js and "login.password)" not in js.replace("item.login.password = undefined", ""))
+check("vault_username.cjs prints the username only and never requires or prints a password (t_d1358319)", "console.log(JSON.stringify({ username }))" in js and "login.password" not in js and "readItem(" not in js)
 
 # ---- 11 NM mail relay window (08:00-19:58 CT) ------------------------------------------------------------------------------------------------
 def utc(y, mo, d, h, mi): return datetime.datetime(y, mo, d, h, mi, tzinfo=datetime.timezone.utc)
