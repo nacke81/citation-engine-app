@@ -16,6 +16,7 @@ os.environ["CE_RUNS"] = tempfile.mkdtemp(prefix="ce-runs-")
 os.environ["CE_QUEUE"] = os.path.join(TMP, "queue.json")
 os.environ.pop("CE_ACTIVITIES_WRITE", None)
 os.environ["CE_DIRECTORIES_WRITE"] = "1"
+os.environ["CE_DIRECTORY_FIT_EXTRA"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "directory_fit_test.json")   # CE v3 slice 2: the invented test domains need fit data (unknown is not a fit)
 sys.path.insert(0, os.path.join(HERE, "..", "job"))
 import os as _fo; _fo.environ["CE_PORTAL_ENV"] = _fo.path.join(_fo.path.dirname(_fo.path.abspath(__file__)), "no-such-portal.env")  # t_2ddc7067: fail closed, never the prod portal
 import transitions as T
@@ -113,13 +114,13 @@ check("M3 record_proof writer fills the neighbours too", b["nokey"]["proof"] == 
 SEEDDIRS = []
 base = {"canonical": CANON, "fix_queue": queue_rows(), "create_queue": {"rows": []}}
 p = os.path.join(TMP, "bq.json"); json.dump(base, open(p, "w", encoding="utf-8"), indent=1)
-rep, bak = B.apply_file(p, SEEDDIRS, [], [], DAY)   # first run settles the file's create_queue shape (its own, unrelated write)
-rep, bak = B.apply_file(p, SEEDDIRS, [], [], DAY)
+rep, bak = B.apply_file(p, SEEDDIRS, [], [], DAY, biz="SCC")   # first run settles the file's create_queue shape (its own, unrelated write)
+rep, bak = B.apply_file(p, SEEDDIRS, [], [], DAY, biz="SCC")
 check("M3 buildrows.apply_file WITHOUT db_proof adds no proof: no write, no backup", bak is None and rd(p)["fix_queue"] == base["fix_queue"] and "proof_mirrored" not in rep)
-rep, bak = B.apply_file(p, SEEDDIRS, [], [], DAY, db_proof=db_map())
+rep, bak = B.apply_file(p, SEEDDIRS, [], [], DAY, db_proof=db_map(), biz="SCC")
 b = by_id(rd(p))
 check("M3 buildrows.apply_file with db_proof fills (and backs up first)", b["nokey"]["proof"] == good("nokey-db") and b["complete"]["proof"] == good("complete-queue") and bak and os.path.exists(bak) and sorted(rep["proof_mirrored"]) == ["nokey", "partial"], str(rep))
-rep2, bak2 = B.apply_file(p, SEEDDIRS, [], [], DAY, db_proof=db_map())
+rep2, bak2 = B.apply_file(p, SEEDDIRS, [], [], DAY, db_proof=db_map(), biz="SCC")
 check("M3 buildrows second run is a no-op", bak2 is None and rep2["proof_mirrored"] == [])
 p = os.path.join(TMP, "wm.json"); json.dump(base, open(p, "w", encoding="utf-8"), indent=1)
 CD.run_all = lambda fetcher=None, day=None: ({}, [])

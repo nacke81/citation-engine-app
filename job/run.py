@@ -411,7 +411,7 @@ def buildrows_step(checks, day, db=None, path=None):
             db = D.DirDB()
         dirs, status, _old = BR.load_db_inputs(db)
         scc = [c for c in checks if c.get("biz") == BZ.default_code()]
-        rep, bak = BR.apply_file(path or buildqueue.QUEUE_PATH, dirs, status, scc, day, db_proof=BR.db_proof_or_none(db))
+        rep, bak = BR.apply_file(path or buildqueue.QUEUE_PATH, dirs, status, scc, day, db_proof=BR.db_proof_or_none(db), biz=BZ.default_code())   # the SCC queue file (weekly step)
         print("BUILDROWS OK", json.dumps(rep), bak or "no change", flush=True)
         return True
     except Exception as e:
