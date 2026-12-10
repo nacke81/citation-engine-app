@@ -31,7 +31,10 @@ def creds_available(env=None):
     """True when the runtime env holds the three BW_* names, or BW_ENV_FILE / HERMES_HOME/.env names them. Values are never returned."""
     env = os.environ if env is None else env
     if all(env.get(k) for k in CRED_KEYS): return True
-    f = env.get("BW_ENV_FILE") or (env.get("HERMES_HOME") and os.path.join(env["HERMES_HOME"], ".env"))
+    f = env.get("BW_ENV_FILE")   # same order as the helper's seatLoginFile(): BW_ENV_FILE, else HERMES_HOME/bw-seat.env, else the legacy .env (t_559f5bfe)
+    if not f and env.get("HERMES_HOME"):
+        seat = os.path.join(env["HERMES_HOME"], "bw-seat.env")
+        f = seat if os.path.exists(seat) else os.path.join(env["HERMES_HOME"], ".env")
     try: text = open(f, encoding="utf-8").read() if f else ""
     except OSError: return False
     return all(re.search(r"^\s*%s=\S" % k, text, re.M) for k in CRED_KEYS)
