@@ -73,7 +73,7 @@ check("2 exactly one card after the 3rd pass", len(offline_keys()) == 1 and len(
 argv = cards.by_key[offline_keys()[0]]
 title = argv[argv.index("create") + 1]
 check("2 title is 'Verify bridge offline: portal unreachable since <time>'", title.startswith("Verify bridge offline: portal unreachable since ") and len(title) > 52, title)
-check("2 card goes to board nacke-media for nacke-media, same path as the VERIFY NOW cards",
+check("2 card goes to the reviewer board and assignee, same path as the VERIFY NOW cards",
       argv[argv.index("--board") + 1] == B.card_argv(F.RID, "starting", 700)[B.card_argv(F.RID, "starting", 700).index("--board") + 1]
       and argv[argv.index("--assignee") + 1] == B.card_argv(F.RID, "starting", 700)[B.card_argv(F.RID, "starting", 700).index("--assignee") + 1] and "--workspace" in argv)
 check("2 card text has no key and no body", KEY not in " ".join(argv) and "XX000" not in " ".join(argv))
