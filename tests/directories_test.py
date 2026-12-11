@@ -6,6 +6,7 @@
   D4 transitions: a transition writes queue state; needs-human marks the Directory agent-blocked with the note
   D5 the create-row bug: transitions.py finds rows under create_queue.rows and create_rows as well as fix_queue
 """
+import tmp_scope  # noqa: F401
 import copy, json, os, re, shutil, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")

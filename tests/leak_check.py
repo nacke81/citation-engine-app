@@ -1,6 +1,7 @@
 """Leak check: no real identity token anywhere in the repo. Tokens are held only as sha256 hashes (tests/denylist.json).
 Planted control: a throwaway file holding a real-looking token must be CAUGHT, or this check fails (the check itself is broken).
 Also refuses secret-looking strings (JWT-ish, service keys) outside the allowed publishable key in site/config.js."""
+import tmp_scope  # noqa: F401
 import hashlib, json, os, re, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, ".."))
 DENY = set(json.load(open(os.path.join(HERE, "denylist.json"))))

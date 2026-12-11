@@ -1,5 +1,6 @@
 """reCAPTCHA v3 pageAction + logged CLI wrapper (t_bc10b2d3).
 No network, no browser, no real CapSolver, no .env: fake CLI runner, fake page, temp log files; the injected JS runs in node against a stub DOM."""
+import tmp_scope  # noqa: F401
 import io, json, os, subprocess, sys, tempfile, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 JOB = os.path.join(HERE, "..", "job")

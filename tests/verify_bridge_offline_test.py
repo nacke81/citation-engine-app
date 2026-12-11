@@ -1,5 +1,6 @@
 """t_6e1f9668: the bridge logs the real reason class, alerts once when the portal is unreachable, and never starts a send run for a stale request.
 Real portal.Portal with a fake opener. No network, no live portal, no card runner but the fake. Run: python tests/verify_bridge_offline_test.py. Exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import contextlib, datetime, io, json, os, socket, sys, tempfile, urllib.error
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

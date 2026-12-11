@@ -1,5 +1,6 @@
 """Batch 12 fixes (t_df278575): formspecs for storeboard / acompio / Thryv claim, live recording, CAPTCHA solve helper, Chrome lease warning, tab sweep.
 No network, no browser, no CapSolver, no vault, no queue write: fake page, fake runner, fake urlopen, temp files."""
+import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

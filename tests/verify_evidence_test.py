@@ -1,5 +1,6 @@
 """Verify Now page evidence, signed-out pre-flight and send_unconfirmed tests (t_761c9558). A mock page stands in for the tenant's Chrome: no network,
 no Chrome, no hermes, no real send, and no CAPTCHA is ever attempted. Run: python tests/verify_evidence_test.py (CI). Exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import contextlib, io, json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

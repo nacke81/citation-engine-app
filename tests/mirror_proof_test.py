@@ -8,6 +8,7 @@ No network, no browser, no portal: the Directory database is an in-memory stub t
   M4 one-shot --mirror-proof: dry run writes nothing; --write backs up first, md5 changes, proof_problems == [] on every live row read from the file; second run is a no-op;
      sink off prints SKIPPED and writes nothing; no row state / history change; the stub saw only GET
 """
+import tmp_scope  # noqa: F401
 import copy, io, json, os, sys, tempfile, contextlib, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

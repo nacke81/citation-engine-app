@@ -5,6 +5,7 @@ Prints found counts per business before and after the gate, and each row that fl
 import json, os, sys
 from collections import Counter
 HERE = os.path.dirname(os.path.abspath(__file__))
+import tmp_scope  # noqa: F401
 import tempfile as _tf; os.environ["CE_RUNS"] = _tf.mkdtemp(prefix="ce-runs-")  # run.py makes dirs on import; never the real runs folder
 sys.path.insert(0, os.path.join(HERE, "..", "job"))
 import os as _fo; _fo.environ["CE_PORTAL_ENV"] = _fo.path.join(_fo.path.dirname(_fo.path.abspath(__file__)), "no-such-portal.env")  # t_2ddc7067: fail closed, never the prod portal

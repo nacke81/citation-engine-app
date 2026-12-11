@@ -1,5 +1,6 @@
 """Dry run must predict the 3/3 no-URL park (t_bee96b30). Run: python tests/recheck_dryrun_park_test.py (CI).
 No network, no browser, no live Directory read: a 404 plain fetcher, in-memory fakes, temp files. Row shapes follow tests/batch21_test.py."""
+import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, copy, subprocess, urllib.request, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

@@ -9,6 +9,7 @@ Run: python tests/golden.py   (CI does this). Exit 1 on any failure.
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
+import tmp_scope  # noqa: F401
 import tempfile as _tf; os.environ["CE_RUNS"] = _tf.mkdtemp(prefix="ce-runs-")  # run.py makes dirs on import; never the real runs folder
 sys.path.insert(0, os.path.join(HERE, "..", "job"))
 import core, judge  # noqa: E402

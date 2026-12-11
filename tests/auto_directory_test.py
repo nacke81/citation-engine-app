@@ -1,6 +1,7 @@
 """A domain new to the Catalog gets a minimal ce_directories row, so the status / playbook FKs stop answering 409 (t_9a722352).
 Offline: a fake PostgREST that enforces the same FKs as the real tables (db/002, db/017). Run: python tests/auto_directory_test.py (CI). Exit 1 on any failure.
 Mutations at the end disable the fix and require the real failure (HTTP 409) to HAPPEN."""
+import tmp_scope  # noqa: F401
 import contextlib, io, json, os, shutil, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "job"))

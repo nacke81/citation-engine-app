@@ -2,6 +2,7 @@
 vault_item CLI, cylex dry-run fixture, client-email verify type.
 No network, no browser, no vault, no CapSolver, no real mailbox, no real queue: fakes and temp files only. Run: python tests/batch16_test.py (CI).
 Lesson applied (green CI hid a real side effect): urlopen / subprocess.run / imaplib are blocked FIRST, so a test that forgets a fake fails loudly."""
+import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, copy, io, subprocess, urllib.request, contextlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

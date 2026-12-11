@@ -1,4 +1,5 @@
 """Build runner, site scripts, page kit (t_560dd259). No network, no browser, no real mailbox, no vault: fake page, fake IMAP, fake subprocess, fake clock."""
+import tmp_scope  # noqa: F401
 import os, re, sys, json, tempfile, hashlib, types, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

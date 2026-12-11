@@ -1,4 +1,5 @@
 """Test helper (t_e2db63f0): a valid Your turn observation backed by a real temp screenshot file."""
+import tmp_scope  # noqa: F401
 import os, tempfile
 _SHOT = os.path.join(tempfile.mkdtemp(prefix="yt-shot-"), "verify.png")
 open(_SHOT, "wb").write(b"\x89PNG-test")

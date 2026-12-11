@@ -1,5 +1,6 @@
 """Postcard step tests (no network, fake portal, fake Directory). Run: python tests/postcard_step_test.py  (CI). Exit 1 on any failure.
 The headline test: the code never reaches stdout, stderr, any file the step writes, or any portal write body."""
+import tmp_scope  # noqa: F401
 import os, sys, io, json, contextlib, tempfile, datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

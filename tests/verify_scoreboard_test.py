@@ -3,6 +3,7 @@ Run: python tests/verify_scoreboard_test.py              (CI) exit 1 on any fail
      python tests/verify_scoreboard_test.py --mutations  (CI) one mutation per timestamp in a copy of job/: the suite must FAIL on each one
      python tests/verify_scoreboard_test.py --sample     prints one sample scoreboard row from a dry run
 """
+import tmp_scope  # noqa: F401
 import contextlib, datetime, io, json, os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))

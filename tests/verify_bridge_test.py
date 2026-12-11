@@ -1,4 +1,5 @@
 """Verify Now bridge + send run tests (t_0d601426). No network, no Chrome, no real card, no real code. Run: python tests/verify_bridge_test.py (CI). Exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import contextlib, datetime, io, os, re, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

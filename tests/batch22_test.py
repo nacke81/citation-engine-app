@@ -34,6 +34,7 @@ M.Q.load_all_rows, M.read_messages = original, read
 check('historical CLI reports selected/skipped/unread; reads all folders only', rc == 0 and 'selected=1 skipped=0 unread=0' in buf.getvalue() and '654321' not in buf.getvalue())
 
 # No-URL backoff is explicitly scoped through the existing --row / only path.
+import tmp_scope  # noqa: F401
 import tempfile, pathlib, transitions as T
 with tempfile.TemporaryDirectory() as temp:
     path = pathlib.Path(temp) / 'queue.json'

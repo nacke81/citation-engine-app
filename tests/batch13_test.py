@@ -2,6 +2,7 @@
 vault item resolution by domain, --row lookup across all queue lists, listing URL captured at submit. No network, no browser, no vault.
 Run: python tests/batch13_test.py (CI)."""
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write the prod Directory DB (tests/no_prod_directory_sink_test.py)
+import tmp_scope  # noqa: F401
 import os, sys, json, shutil, tempfile, types, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

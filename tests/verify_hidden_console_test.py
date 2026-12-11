@@ -1,5 +1,6 @@
 """Verify Now send run starts without a visible console (t_58ea23a5). No network. Run: python tests/verify_hidden_console_test.py. Exit 1 on any failure.
 Part 1 (any OS): the spawner sees the no-window flags and the same log stream. Part 2 (Windows): a real launch, window list read before/after (control: the old DETACHED flags DO open a window)."""
+import tmp_scope  # noqa: F401
 import os, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

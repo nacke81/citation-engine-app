@@ -11,6 +11,7 @@
   R4 50 future-stamped backups + one write: the reported (oldest) backup survives with the pre-write bytes
   W1 transitions.py NM park and create_row each prune to exactly 50 (55 planted); daily + .bak-t_x + look-alikes untouched
 """
+import tmp_scope  # noqa: F401
 import datetime as _dt, json, os, re, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "job"))
