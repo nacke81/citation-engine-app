@@ -9,6 +9,7 @@
 The names of the two NM-only branch helpers are built from pieces here so this file adds no hit to the repo-wide grep the Frame counts.
 """
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write the prod Directory DB (tests/no_prod_directory_sink_test.py)
+import tmp_scope  # noqa: F401
 import inspect, json, re, sys, tempfile, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, ".."))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

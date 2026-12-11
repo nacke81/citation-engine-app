@@ -3,6 +3,7 @@ import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write 
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); JOB = os.path.join(os.path.dirname(HERE), "job")
 sys.path.insert(0, JOB)
+import tmp_scope  # noqa: F401
 import tempfile
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
 _T = tempfile.TemporaryDirectory(prefix="weekly-fill-", dir=HERE)

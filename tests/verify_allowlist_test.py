@@ -1,4 +1,5 @@
 """Verify Now auto-allowlist on park (t_f31e2490). No network, no Chrome. Run: python tests/verify_allowlist_test.py (CI). Exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import hashlib, io, json, os, shutil, sys, tempfile, contextlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))

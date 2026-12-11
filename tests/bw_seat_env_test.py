@@ -1,6 +1,7 @@
 """t_559f5bfe: the seat login lives in <HERMES_HOME>/bw-seat.env. The bridge must not pin BW_ENV_FILE to the profile .env, signin_send must find
 bw-seat.env, and a failed vault check must log the helper's reason code (allowlisted, never the username). Fakes only: no vault, network, portal or secrets.
 Run: python tests/bw_seat_env_test.py (CI). Exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import contextlib, io, json, os, re, sys, tempfile, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

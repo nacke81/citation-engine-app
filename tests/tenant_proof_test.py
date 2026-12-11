@@ -7,6 +7,7 @@
 Every case has a positive control, so a red here means the guard moved, not that the fixture is wrong.
 """
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # never the prod Directory DB
+import tmp_scope  # noqa: F401
 import json, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, ".."))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

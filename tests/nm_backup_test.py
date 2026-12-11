@@ -7,6 +7,7 @@
   B5 same-second writes get a collision suffix and never clobber
   B6 mutation: the old `if not exists` reuse (daily file, reported either way) FAILS the B1/B2/B3 checks
 """
+import tmp_scope  # noqa: F401
 import hashlib, json, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "job"))

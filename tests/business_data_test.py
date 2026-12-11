@@ -11,6 +11,7 @@
   G5 the NM queue file loads under the new contract with 0 rows changed (a committed fixture in CI; the live file as well when this PC has it)
 """
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write the prod Directory DB (tests/no_prod_directory_sink_test.py)
+import tmp_scope  # noqa: F401
 import copy, hashlib, json, re, shutil, sys, tempfile, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, ".."))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

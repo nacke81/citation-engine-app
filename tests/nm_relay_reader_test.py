@@ -1,4 +1,5 @@
 """mail_scan --mailbox nm-relay / --verify-link (t_04751f6a): reads a JSON-lines relay file; no IMAP, no network, no real mail."""
+import tmp_scope  # noqa: F401
 import contextlib, datetime, io, json, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'job'))

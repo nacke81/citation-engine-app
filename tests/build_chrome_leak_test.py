@@ -1,5 +1,6 @@
 """build_chrome.py must not leak pythons (t_15f7ec86): hold loop exits when Chrome dies, --seconds 0 idle cap + lease, pidfile kill on --stop, --reap.
 Offline: fake runner, fake clock, fake process list. No browser, no network, no real taskkill. Run: python tests/build_chrome_leak_test.py (CI, any OS)."""
+import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, types, subprocess, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp(prefix="ce-leak-")

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tmp_scope  # noqa: F401
 import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch

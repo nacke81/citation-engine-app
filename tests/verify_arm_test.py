@@ -2,6 +2,7 @@
 Covers: arm on a NM phone-call request (before the agent starts), no arm on sms / SCC, disarm on every terminal path, arm/disarm failure never fatal,
 the Sync REST shapes, the sweeper, the window log, and mutations that drop the disarm / arm for sms.
 Run: python tests/verify_arm_test.py   exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import contextlib, datetime, io, json, os, re, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

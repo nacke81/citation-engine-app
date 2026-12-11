@@ -1,5 +1,6 @@
 """Verify Now agent send path tests (t_218b03ef). Fake oneshot runner, strict RPC fake, virtual clock. No network, no Chrome, no hermes, no real code.
 Run: python tests/verify_agent_test.py (CI). Exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import contextlib, datetime, io, json, os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

@@ -1,4 +1,5 @@
 """signup_urls tests. Run: python tests/signup_urls_test.py (CI). Temp queue only, no network."""
+import tmp_scope  # noqa: F401
 import os, sys, json, copy, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

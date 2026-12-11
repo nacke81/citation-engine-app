@@ -1,6 +1,7 @@
 """Batch 19 fix tests (t_2d15878c): bbb / businessyab reset specs, reset-link reader, vault set-password (never a duplicate item), businessyab modal evidence,
 dry-run backoff. No network, no browser, no vault, no real queue: fakes and temp files only. Run: python tests/batch19_test.py (CI).
 Lesson applied (prove-the-spec-on-the-live-page): the page shapes below are the ones read in the build Chrome on 2026-10-27."""
+import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, copy, io, subprocess, urllib.request, contextlib, types, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

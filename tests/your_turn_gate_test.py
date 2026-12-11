@@ -1,5 +1,6 @@
 """Your turn gate tests (t_e2db63f0). The 10/30 failure shapes from Mike's live run, plus the accepted shape. No network, no browser.
 Run: python tests/your_turn_gate_test.py (CI)."""
+import tmp_scope  # noqa: F401
 import os, sys, json, shutil, tempfile, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

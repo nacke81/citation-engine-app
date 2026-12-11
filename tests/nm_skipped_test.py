@@ -7,6 +7,7 @@
      fit.queued_in_order skip a skipped row; workable counts it as its own `skipped` count; a mutated reader (filter off) WOULD pick it (the test can fail)
   S5 dateless park: --clear-recheck on a same-state needs-human move drops recheck_due; without it the old date stays; a dated park still sets it; both together refused; same on transitions.py
 """
+import tmp_scope  # noqa: F401
 import contextlib, copy, hashlib, io, json, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "job"))

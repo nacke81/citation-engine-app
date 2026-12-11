@@ -1,6 +1,7 @@
 """Batch 21 fix tests (t_8d1865a3): job/workable.py report, no-URL backoff + cap, mail_scan --presence --headers, capsolver User-Agent.
 No network, no browser, no vault, no real queue: fakes, a scrubbed copy of the real queue's row shapes, and temp files only. Run: python tests/batch21_test.py (CI).
 Lesson applied (test-the-rule-on-real-row-shapes): tests/fixtures/workable_queue.json is the real queue's 82 rows, scrubbed; the counts below are the real ones."""
+import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, copy, io, subprocess, urllib.request, contextlib, re, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

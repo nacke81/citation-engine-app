@@ -1,5 +1,6 @@
 """Verify Now speed, phone-on-account and landed-send tests (t_4ee21e60). No network, no Chrome, no hermes, no real send.
 Run: python tests/verify_speed_test.py (CI). Exit 1 on any failure. `--mutations` runs only the mutation checks (each must be CAUGHT)."""
+import tmp_scope  # noqa: F401
 import contextlib, io, json, os, sys, tempfile, threading
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()
