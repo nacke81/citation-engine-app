@@ -19,6 +19,8 @@ export const REASONS = {
   waiting_directory: { label: 'Waiting on directory', tone: 'wait' },
   bad_catalog: { label: 'Bad Catalog row', tone: 'quiet' },
   no_search: { label: 'No search on site', tone: 'quiet' },
+  'off-category': { label: 'Not a fit for this business', tone: 'quiet' },
+  'fit-unknown': { label: 'Fit not recorded', tone: 'quiet' },
   no_result: { label: 'No usable result', tone: 'quiet' },
   unsearchable: { label: 'Unsearchable', tone: 'quiet' },
   other: { label: 'Other: see gate', tone: 'quiet' },

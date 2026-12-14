@@ -1,0 +1,8 @@
+{
+ "_comment": "Test-only fit data for the made-up bakery business (golden 2, tests/business_data_test.py). Loaded through CE_DIRECTORY_FIT_EXTRA so the made-up business needs no edit to config/. A bakery Directory, a senior-care-only Directory, and an any-business Directory.",
+ "directories": {
+  "bakers-example.com": {"categories": ["bakery"], "basis": "test: a Directory for bakeries"},
+  "elders-example.com": {"categories": ["senior care consulting"], "basis": "test: a Directory for senior-care providers only"},
+  "anyone-example.com": {"any": true, "basis": "test: takes any business"}
+ }
+}

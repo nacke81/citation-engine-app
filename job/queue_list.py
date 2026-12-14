@@ -3,7 +3,7 @@
   python job/queue_list.py --list config/queue_lists/nm-slice-1.json [--queue PATH] [--spares] [--write]
 
 Every row goes through `transitions.create_row(<business>, ...)`: the same function SCC-style tenants use, with the business's own queue file, row prefix and
-backup rule read from its intake file. Dry run unless --write. Idempotent: a Directory that already has a row (any list, any state) is left alone, so
+backup rule read from its intake file. Dry run unless --write. A Directory the business does not fit (or has no fit data for) is skipped with its reason code (CE v3 slice 2). Idempotent: a Directory that already has a row (any list, any state) is left alone, so
 running it over the live queue while the submitter waves write their own rows changes 0 rows. Never reads or writes a portal, a Directory or a login;
 the Directory database is touched only when it is on (CE_DIRECTORIES_WRITE != 0): ce_directories gets a row for a domain new to the Catalog, nothing else.
 """
@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import businesses as B
 import transitions as T
+import fit as FIT   # CE v3 slice 2: category fit (data); a Directory the business does not fit is skipped here and refused again by create_row
 
 
 def entries(spec, spares=False):
@@ -31,6 +32,9 @@ def load(spec, *, queue_path=None, write=False, spares=False, today=None, direct
         d = e["domain"]
         if d in existing:
             out["skipped"].append((d, "already has a queue row")); continue
+        fv, fcode, fbasis = FIT.fit_verdict(d, biz)   # unknown fit is NOT a fit: no row, and the reason is on the report
+        if fv != "fit":
+            out["skipped"].append((d, "%s: %s" % (fcode, fbasis))); continue
         if e.get("only_if"):
             out["skipped"].append((d, "conditional: %s" % e["only_if"])); continue
         T.create_row(biz, d, e["kind"], queue_path=out["queue"], today=today, dry_run=not write, directories=directories,

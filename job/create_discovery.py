@@ -13,6 +13,7 @@ from urllib.parse import quote_plus as qp, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fsretry as FSR  # noqa: E402
+import fit as FIT  # noqa: E402  (CE v3 slice 2: category fit is asked before a create row is made)
 from core import judge_listing, classify, Result, HttpFetcher  # noqa: E402
 from cfg import S  # noqa: E402
 
@@ -128,7 +129,7 @@ def create_row(key, d, day):
                 checked_on=cfg["checked_on"], signup_note=cfg["signup_note"])
 
 
-def merge_create_queue(queue, decisions, rows, day):
+def merge_create_queue(queue, decisions, rows, day, *, biz, fit_data=None):
     """Merge discovery output into queue['create_queue'] (a dict; 'rows' list). Idempotent by row id.
     Never overwrites an existing row's state / mike_approval / any field; a Directory that now reads found or couldnt keeps its queued row
     and only gains last_seen_state. Does not touch fix_queue or anything else. Returns the same queue dict."""
@@ -137,6 +138,9 @@ def merge_create_queue(queue, decisions, rows, day):
     cq.setdefault("rows", []); cq.setdefault("last_seen", {})
     have = {r["id"]: r for r in cq["rows"]}
     for r in rows:
+        fv, fcode, fbasis = FIT.fit_verdict(r.get("directory"), biz, fit_data)   # CE v3 slice 2 (t_b8e3f0f1): biz is required; a no-fit / unknown Directory is never appended, even for a library caller
+        if fv != "fit":
+            print(r.get("directory"), "refused, not queued:", fcode, fbasis, flush=True); continue
         if r["id"] not in have:
             cq["rows"].append(r); have[r["id"]] = r
     for key, d in decisions.items():
@@ -152,17 +156,20 @@ def weekly_merge(queue_path, fetcher=None, day=None, db_proof=None):
     """Weekly-run hook (after the 25): GET-only discovery, then merge into the SCC queue file. No portal call, no payload schema change."""
     dec, rows = run_all(fetcher, day); day = day or date.today().isoformat()
     q = json.load(open(queue_path, encoding="utf-8"))
-    merge_create_queue(q, dec, rows, day)
+    merge_create_queue(q, dec, rows, day, biz=BIZ_KEY)
     if db_proof is not None:   # t_78dc54b5: fill live rows whose DB Proof is complete but whose queue row has none
         import transitions as T; T.mirror_proof(q, db_proof)
     tmp = queue_path + ".tmp"; json.dump(q, open(tmp, "w", encoding="utf-8"), indent=1); FSR.replace_retry(tmp, queue_path)
     return dec, rows
 
 
-def run_all(fetcher=None, day=None):
+def run_all(fetcher=None, day=None, fit_data=None):
     f = fetcher or HttpFetcher(); day = day or date.today().isoformat(); x = S(BIZ_KEY)
     decisions, rows = {}, []
     for key in CREATE_DIRS:
+        fv, fcode, fbasis = FIT.fit_verdict(key, BIZ_KEY, fit_data)   # CE v3 slice 2: a Directory this business does not fit is not even searched, and makes no create row
+        if fv != "fit":
+            print(key, "skipped", fcode, fbasis, flush=True); continue
         names = [x["name"], x["short"]]
         results = [f.fetch(u, key) for n in names for u in search_urls(key, n)]
         cu = control_url(key); ctrl = f.fetch(cu, key + " control") if cu else None

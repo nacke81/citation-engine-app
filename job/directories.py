@@ -177,7 +177,7 @@ def sync_run(checks, day, queue=None, db=None):
 
 # Reason badge codes the page knows (site/reasons.js REASONS; tests/walls_test.py keeps the two lists equal). The wall causes from the weekly job live in ce_checks.note, not here.
 REASON_CODES = ("paid", "captcha", "cloudflare", "bot_wall", "site_down", "signup_form", "nap", "phone_verify", "id_check", "contact_name", "login_wall",
-                "mike_account", "declined", "waiting_directory", "bad_catalog", "no_search")
+                "mike_account", "declined", "waiting_directory", "bad_catalog", "no_search", "off-category", "fit-unknown")
 
 
 # Site-wide walls: only these reason codes may mark the Directory itself blocked (t_7ef78a86).

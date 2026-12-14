@@ -24,6 +24,126 @@ SEED = os.path.join(HERE, "..", "db", "directories_seed.json")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 VERDICTS = ("fit", "no-fit", "dead", "flag")   # flag = homepage content says it is not a directory (needs a look); --write does NOT reject flags
 
+# ---- Business-category fit (CE v3 slice 2, t_3163e0df). DATA decides; this is the ONE place code reads it. -------------------------------------------
+# config/directory_fit.json: per Directory, `any: true` (takes any business) or `categories: [...]` (the business `category` values it takes).
+# A business's category is the `category` key of config/businesses/<code>.json. No entry / no usable key = UNKNOWN, and unknown is NOT a fit
+# (lessons 2026-11-30 unknown-cost-is-not-free, a-missing-key-is-not-the-default-business). Every queue writer calls require_fit / fit_verdict first.
+FIT_PATH = os.path.join(HERE, "..", "config", "directory_fit.json")
+OFF_CATEGORY, FIT_UNKNOWN = "off-category", "fit-unknown"   # the reason_codes (directories.REASON_CODES, site/reasons.js)
+FIT_CODES = (OFF_CATEGORY, FIT_UNKNOWN)
+
+
+class FitRefused(Exception):
+    """A Directory the business does not fit (code off-category) or whose fit nobody has recorded (code fit-unknown). Raised before any write."""
+    def __init__(self, directory, biz, code, basis):
+        self.directory, self.biz, self.code, self.basis = directory, biz, code, basis
+        Exception.__init__(self, "%s: %s is not a fit for %s (%s)" % (code, directory, biz, basis))
+
+
+def _norm_domain(d):
+    d = str(d or "").strip().lower()
+    return d[4:] if d.startswith("www.") else d
+
+
+def _norm_cat(c):
+    return " ".join(str(c or "").lower().split())
+
+
+def _read_fit(p):
+    try:
+        d = json.load(open(p, encoding="utf-8")).get("directories")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {_norm_domain(k): v for k, v in d.items()} if isinstance(d, dict) else {}
+
+
+def load_fit(path=None):
+    """domain -> entry. With `path`: exactly that file. Without: the repo file config/directory_fit.json, then the files named in CE_DIRECTORY_FIT_EXTRA (os.pathsep-separated;
+    a later file wins) for a test fixture or a business's own extra Directories. A missing or unreadable file is an EMPTY table: everything unknown, nothing fits."""
+    if path: return _read_fit(path)
+    out = _read_fit(FIT_PATH)
+    for p in [x for x in (os.environ.get("CE_DIRECTORY_FIT_EXTRA") or "").split(os.pathsep) if x]: out.update(_read_fit(p))
+    return out
+
+
+def fit_problems(data):
+    """Shape problems of a fit table (the data test and a loader that wants to be strict)."""
+    out = []
+    for k, e in (data or {}).items():
+        if not isinstance(e, dict): out.append("%s: entry is not an object" % k); continue
+        a, c = e.get("any"), e.get("categories")
+        if a is not None and a is not True: out.append("%s: `any` must be true or absent" % k)
+        if a is True and c is not None: out.append("%s: `any` and `categories` together" % k)
+        if a is not True and not (isinstance(c, list) and all(isinstance(x, str) and _norm_cat(x) for x in c)): out.append("%s: needs `any: true` or a `categories` list of strings" % k)
+        if not str(e.get("basis") or "").strip(): out.append("%s: no basis" % k)
+    return out
+
+
+def fit_verdict(directory, biz, data=None):
+    """-> (verdict, code, basis). verdict fit | no-fit. code fit | off-category | fit-unknown. `biz` is REQUIRED and must be a registered business
+    (businesses.need: there is no default business here). The category comes from the business row, never from its code."""
+    BZ.need(biz, "category fit")
+    cat = _norm_cat(BZ.get(biz).get("category"))
+    if not cat: return "no-fit", FIT_UNKNOWN, "business %s has no category, so nothing is known to fit it" % biz
+    d = _norm_domain(directory)
+    e = (load_fit() if data is None else {_norm_domain(k): v for k, v in data.items()}).get(d)
+    if not isinstance(e, dict): return "no-fit", FIT_UNKNOWN, "no fit data for %s" % d
+    if e.get("any") is True: return "fit", "fit", "%s takes any business (%s)" % (d, e.get("basis") or "no basis")
+    cs = e.get("categories")
+    if not isinstance(cs, list): return "no-fit", FIT_UNKNOWN, "fit data for %s has neither `any` nor `categories`" % d
+    ours = [_norm_cat(x) for x in cs if isinstance(x, str) and _norm_cat(x)]
+    if cat in ours: return "fit", "fit", "%s takes %s (%s)" % (d, cat, e.get("basis") or "no basis")
+    return "no-fit", OFF_CATEGORY, "%s takes %s; %s is %s (%s)" % (d, ", ".join(ours) if ours else "no business we serve", biz, cat, e.get("basis") or "no basis")
+
+
+def require_fit(directory, biz, data=None):
+    """The gate every queue writer asks BEFORE it writes. Returns the basis string; raises FitRefused."""
+    v, code, basis = fit_verdict(directory, biz, data)
+    if v != "fit": raise FitRefused(_norm_domain(directory), biz, code, basis)
+    return basis
+
+
+def _parked_for_fit(row):
+    parks = [h for h in (row.get("history") or []) if isinstance(h, dict) and h.get("to") == "needs-human"]
+    return bool(parks) and parks[-1].get("reason_code") in FIT_CODES
+
+
+def open_off_category(q, biz, data=None):
+    """Rows a queue file still holds for a Directory the business does not fit: state not rejected / skipped, and not already parked for fit. -> [(row, code, basis)]"""
+    out = []
+    for r in load_rows(q):
+        if r.get("state") in ("rejected", "skipped") or not r.get("directory") or _parked_for_fit(r): continue
+        v, code, basis = fit_verdict(r["directory"], biz, data)
+        if v != "fit": out.append((r, code, basis))
+    return out
+
+
+SWEEP_PARK = ("queued", "needs-human")   # the only states a sweep moves; live / submitted / pending-verify / created-unlisted are a real attempt or a proof and are never touched
+
+
+def sweep(queue_path, biz, data=None, write=False, today=None, record=None, portal=None):
+    """Park every queued / needs-human row whose Directory is not a fit for `biz`, with reason_code off-category (or fit-unknown). Rows are never deleted: the history gets the park.
+    Dry run unless write. -> [{id, directory, state, code, action, basis}]. A row in another state is listed `left` and not touched.
+    A park goes through the ONE transition writer, so for a snapshot business it also overlays its portal snapshot: `portal` is for a test or a dry run on a copy (a fake that makes no call).
+    A real --write on a live queue file is a prod write and needs its own go (never run from the slice-2 build card)."""
+    if record is None:
+        import transitions
+        record = transitions.record_transition
+    q = json.load(open(queue_path, encoding="utf-8"))
+    out = []
+    for r, code, basis in open_off_category(q, biz, data):
+        item = {"id": r["id"], "directory": r["directory"], "state": r.get("state"), "code": code, "basis": basis}
+        if r.get("state") not in SWEEP_PARK:
+            item["action"] = "left (%s: not touched)" % r.get("state"); out.append(item); continue
+        try:
+            res = record(biz, r["id"], "needs-human", None, "%s: %s" % (code, basis), queue_path=queue_path, today=today, activities_flag=False, reason_code=code, dry_run=not write, portal=portal)
+            item["action"] = ("parked" if write else "would park") if not res.get("errors") else "FAILED: %s" % "; ".join(res["errors"])
+        except Exception as e:
+            item["action"] = "FAILED: %s" % e
+        out.append(item)
+    return out
+
+
 # Batch 7 (t_db09baa9) findings, keyed by brand label (the part before the first dot).
 KNOWN = {
     "here":            ("no-fit", "developer platform (HERE Technologies), no business listing"),
@@ -227,7 +347,14 @@ def main(argv=None):
     a.add_argument("--no-db", action="store_true", help="use db/directories_seed.json instead of ce_directories")
     a.add_argument("--no-fetch", action="store_true", help="skip the homepage GET")
     a.add_argument("--row", action="append", default=None); a.add_argument("--write", action="store_true")
+    a.add_argument("--sweep", action="store_true", help="category-fit sweep (slice 2): park queued / needs-human rows whose Directory the business does not fit (reason_code off-category). Needs --business and --queue.")
+    a.add_argument("--business", default=None, help="the business code (with --sweep); no default")
     n = a.parse_args(argv)
+    if n.sweep:
+        if not n.business or not n.queue: print("--sweep needs --business and --queue (no default business, no default queue file)"); return 2
+        res = sweep(n.queue, n.business, write=n.write)
+        for x in res: print("%-12s %-30s %-12s %-12s %s" % (x["action"][:12], x["directory"], x["state"], x["code"], x["id"]))
+        print("%d row(s) %s" % (len(res), "parked" if n.write else "would be parked (dry run; --write parks them)")); return 0
     path = n.queue or Q.QUEUE_PATH
     q = json.load(open(path, encoding="utf-8"))
     cat, src = load_catalog(not n.no_db)

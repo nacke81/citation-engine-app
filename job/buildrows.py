@@ -11,6 +11,7 @@ sys.path.insert(0, HERE)
 import fsretry as FSR  # noqa: E402
 import buildqueue as Q
 import permalink
+import fit as FIT   # CE v3 slice 2: category fit (data), asked before a row is added
 
 APPROVED_AT = "2026-10-25T17:45:00+00:00"
 SCOPE = "blanket-2026-10-25"
@@ -86,8 +87,11 @@ def make_row(d, action, why, url, diffs, day, canon):
     return row
 
 
-def build_rows(queue, dirs, status, checks, day):
-    """-> (new_queue, report). queue is not mutated. dirs: ce_directories rows; status: SCC ce_directory_status rows; checks: latest-run SCC checks."""
+def build_rows(queue, dirs, status, checks, day, *, biz, fit_data=None):
+    """-> (new_queue, report). queue is not mutated. dirs: ce_directories rows; status: SCC ce_directory_status rows; checks: latest-run SCC checks.
+    biz is REQUIRED (CE v3 slice 2): the business whose queue this is. A Directory it does not fit (off-category) or has no fit data for (fit-unknown) gets NO row, not even a needs-human one;
+    the report counts it under its code. fit_data: a fit table for tests (None = config/directory_fit.json)."""
+    fit_data = FIT.load_fit() if fit_data is None else fit_data
     q = copy.deepcopy(queue)
     have = existing_domains(q)
     sm = {s["directory"]: s for s in status or []}
@@ -109,6 +113,9 @@ def build_rows(queue, dirs, status, checks, day):
             rep["existing"] += 1; continue
         if d.get("build_eligible") is False:   # catalog-only Directory (db/008): no queue row at all, not even needs-human
             rep["ineligible"] += 1; continue
+        fv, fcode, _fb = FIT.fit_verdict(dom, biz, fit_data)   # CE v3 slice 2: unknown fit is NOT a fit
+        if fv != "fit":
+            rep[fcode] = rep.get(fcode, 0) + 1; continue
         action, why, url, diffs = decide(d, sm.get(dom), cm.get(dom))
         if action == "none":
             rep["none"] += 1; continue
@@ -161,11 +168,11 @@ def backup(path, day):
     return bak
 
 
-def apply_file(path, dirs, status, checks, day, write=True, db_proof=None):
+def apply_file(path, dirs, status, checks, day, write=True, db_proof=None, *, biz, fit_data=None):
     """Idempotent file step. Returns (report, bak). Writes (atomic) only when something changes; backs up first."""
     with open(path, encoding="utf-8") as f:
         q = json.load(f)
-    new, rep = build_rows(q, dirs, status, checks, day)
+    new, rep = build_rows(q, dirs, status, checks, day, biz=biz, fit_data=fit_data)
     if db_proof is not None:   # t_78dc54b5: live rows with a complete DB Proof but no queue proof
         T = importlib.import_module("transitions")   # lazy, by name (B9: no module-level dependency on the transition writer)
         rep["proof_mirrored"] = T.mirror_proof(new, db_proof)
@@ -211,7 +218,8 @@ def main(argv=None):
     db = D.DirDB()
     dirs, status, checks = load_db_inputs(db)
     day = datetime.date.today().isoformat()
-    rep, bak = apply_file(Q.QUEUE_PATH, dirs, status, checks, day, write="--write" in argv, db_proof=db_proof_or_none(db))
+    import businesses as BZ
+    rep, bak = apply_file(Q.QUEUE_PATH, dirs, status, checks, day, write="--write" in argv, db_proof=db_proof_or_none(db), biz=BZ.default_code())   # the SCC file: its business is said here, not defaulted in the library
     with open(Q.QUEUE_PATH, encoding="utf-8") as f:
         _, c = counts(json.load(f))
     print(json.dumps({"report": rep, "backup": bak, "by_kind_state": {"%s/%s" % k: v for k, v in sorted(c.items())}}, indent=1))
