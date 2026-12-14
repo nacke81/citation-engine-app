@@ -5,6 +5,7 @@ helper would silently never reach the client feed. Run: python tests/deliverable
 H*  helper behaviour (run against the real module, then against a mutant that drops approved_at: must FAIL)
 G*  guard: no file under job/, db/, site/, nm/, root scripts names the table as a write target outside portal.py (run on the real tree, then on a planted tree: must FAIL)
 """
+import tmp_scope  # noqa: F401
 import ast, os, re, sys, types, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)

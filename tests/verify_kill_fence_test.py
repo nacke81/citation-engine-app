@@ -1,5 +1,6 @@
 """Verify Now: a kill stops the run, the pre-send fence, env + vault organization reach the agent (t_c6eee3cb, request f2dbd5c0).
 Fake gateway, fake process, virtual clock. No network, no hermes, no Chrome, no send. Run: python tests/verify_kill_fence_test.py (CI). Exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import contextlib, datetime, io, os, re, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

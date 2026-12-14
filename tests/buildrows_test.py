@@ -10,6 +10,7 @@
   B8 backup is written before the first write and holds the old bytes; weekly create merge does not double the rows
   B9 scope: no Directory request, no portal write, transitions.py untouched
 """
+import tmp_scope  # noqa: F401
 import copy, json, os, shutil, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")

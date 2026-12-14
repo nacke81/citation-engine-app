@@ -145,6 +145,7 @@ S.make_signin_send('SCC', 'nextdoor.com', 'id-check', runner=rn, env=ENV, log=L)
 check('allowlisted reason is kept', len(logs) == 1 and 'send-no-url' in logs[0])
 
 # (1) leak end to end: real vault_send.cjs against a fake fill helper whose bw returns non-JSON holding the secret
+import tmp_scope  # noqa: F401
 import subprocess, tempfile
 FAKE = os.path.join(HERE, 'fixtures', 'fake_fill.cjs')
 for mode in ('get-item', 'send-create'):

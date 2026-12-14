@@ -1,5 +1,6 @@
 """Dry run of the Cylex send step against a scripted fake page. No browser, no network, no SMS, no CapSolver. Prints the page actions in order.
 Run: python tests/verify_send_dry_run.py"""
+import tmp_scope  # noqa: F401
 import io, os, sys, tempfile, contextlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

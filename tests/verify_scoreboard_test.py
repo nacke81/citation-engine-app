@@ -3,6 +3,7 @@ Run: python tests/verify_scoreboard_test.py              (CI) exit 1 on any fail
      python tests/verify_scoreboard_test.py --mutations  (CI) one mutation per timestamp in a copy of job/: the suite must FAIL on each one
      python tests/verify_scoreboard_test.py --sample     prints one sample scoreboard row from a dry run
 """
+import tmp_scope  # noqa: F401
 import contextlib, datetime, io, json, os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
@@ -134,7 +135,7 @@ class NoSpawn:
 req = p.requests[F.RID]
 res = {"refused": [], "deferred": [], "started": []}
 T["s"] = 30
-quiet(B.dispatch, dict(req), p, rpc, res, set(), lambda *a, **k: NoSpawn())
+quiet(B.dispatch, dict(req), p, rpc, res, set(), lambda *a, **k: NoSpawn(), F.NOW)
 def adv(s): T["s"] = s
 def agent_steps(rt):
     def signed(): adv(90); holder["stage"] = ST.step_stage(F.RID, "signed_in", p)
@@ -191,7 +192,7 @@ check("sweeper close writes a failed row with the outcome and no verified_at", l
 fresh()
 p = F.StrictPortal(requests=[F.request(status="starting", age_s=0)], verifications=[F.verification(directory="notinfile.example")])
 res = {"refused": [], "deferred": [], "started": []}
-quiet(B.dispatch, dict(p.requests[F.RID]), p, B.VerifyRpc(p), res, set(), lambda *a, **k: NoSpawn())
+quiet(B.dispatch, dict(p.requests[F.RID]), p, B.VerifyRpc(p), res, set(), lambda *a, **k: NoSpawn(), F.NOW)
 check("a fence refusal ends the request without a row (nothing was stamped before the fence)", res["refused"] and len(board()) == 0)
 
 # ---- 5 step trace + promotion -----------------------------------------------------------------------------------------------------------
@@ -325,7 +326,7 @@ SB.now = lambda: F.NOW + datetime.timedelta(seconds=T["s"])
 # requested_at: a portal row without it must not be faked with the pickup time
 fresh(); r0 = F.request(status="starting", age_s=0); r0["claimed_at"] = at(30); r0["requested_at"] = None
 p = F.StrictPortal(requests=[r0], verifications=[F.verification(directory=AGENT_DIR)], queued_code=CODE); T["s"] = 40
-quiet(B.dispatch, dict(p.requests[F.RID]), p, B.VerifyRpc(p), {"refused": [], "deferred": [], "started": []}, set(), lambda *a, **k: NoSpawn())
+quiet(B.dispatch, dict(p.requests[F.RID]), p, B.VerifyRpc(p), {"refused": [], "deferred": [], "started": []}, set(), lambda *a, **k: NoSpawn(), F.NOW)
 cur = json.load(open(SB._stage_file(F.RID))) if os.path.exists(SB._stage_file(F.RID)) else {}
 check("requested_at: no portal value -> not stamped (not faked as the pickup time); pickup is still stamped", cur.get("requested_at") is None and cur.get("bridge_pickup_at") == at(30), cur)
 
@@ -334,7 +335,7 @@ if "--sample" in sys.argv:
     fresh(); clk = F.Clock(); SB.now = lambda: F.NOW + datetime.timedelta(seconds=clk.t - 1000)
     r0 = F.request(status="starting", age_s=40); r0["claimed_at"] = at(-10)   # clicked 40 s ago, the bridge claimed it 30 s later
     p = F.StrictPortal(requests=[r0], verifications=[F.verification()], queued_code=CODE); p.code_after_polls = 3
-    quiet(B.dispatch, dict(p.requests[F.RID]), p, B.VerifyRpc(p), {"refused": [], "deferred": [], "started": []}, set(), lambda *a, **k: NoSpawn())
+    quiet(B.dispatch, dict(p.requests[F.RID]), p, B.VerifyRpc(p), {"refused": [], "deferred": [], "started": []}, set(), lambda *a, **k: NoSpawn(), F.NOW)
     quiet(S.run, F.RID, p, B.VerifyRpc(p), F.FakeRuntime(F.FakePage(accepted=CODE), clock=clk), F.NOW)
     print("SAMPLE ROW:", open(SB.path()).read().strip())
     SB.summary(SB.load())

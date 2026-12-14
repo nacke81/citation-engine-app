@@ -1,4 +1,5 @@
 """Build Chrome tests. Run: python tests/build_chrome_test.py (CI). No browser is started, no network."""
+import tmp_scope  # noqa: F401
 import os, sys, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "job"))

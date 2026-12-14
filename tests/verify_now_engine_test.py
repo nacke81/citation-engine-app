@@ -11,6 +11,7 @@ Run: python tests/verify_now_engine_test.py (CI). No network: urlopen is poisone
   E1 alignable sms/phone-call park writes id-check (steps + directory_url), no Verify Now row, no allowlist; a non-flagged directory still parks sms
   E2 the flag is data (a flags file), not a code tuple
 """
+import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, urllib.request, io, contextlib
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
 os.environ["CE_DIRECTORIES_WRITE"] = "0"

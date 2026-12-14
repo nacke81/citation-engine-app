@@ -1,4 +1,5 @@
 """CapSolver count tool tests (t_d13bd638). Run: python tests/count_capsolver_test.py (CI). No network: urlopen is poisoned; the balance call uses a fake opener."""
+import tmp_scope  # noqa: F401
 import os, sys, io, json, tempfile, shutil, urllib.request, contextlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "job"))

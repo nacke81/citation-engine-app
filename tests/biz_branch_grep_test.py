@@ -6,6 +6,7 @@ Every hit must be on the ALLOWED list below, with its reason, at its exact line 
 
 A business is read from the row and its intake file (config/businesses/<code>.json), never from a branch on its code.
 """
+import tmp_scope  # noqa: F401
 import os, re, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, ".."))
 CODE = re.compile("['\"](" + "N" + "M|S" + "CC)['\"]")   # spelled from pieces: this file adds no hit of its own

@@ -3,6 +3,7 @@
 Every activity row carries channel_label "SEO & Local SEO" for live, submitted, pending-verify, rejected,
 and the label travels in the on_conflict=client_id,source_ref merge-duplicates upsert body.
 """
+import tmp_scope  # noqa: F401
 import os, sys, copy, json, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

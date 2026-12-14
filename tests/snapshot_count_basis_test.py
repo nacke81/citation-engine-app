@@ -86,6 +86,7 @@ try: P.write_run(scan, "2026-11-16", fp3, queue_rows=qrows); msg = ""
 except P.PortalWriteError as e: msg = str(e)
 T.db_proof_by_directory = _o
 check("proof read failure refuses the write with 'proof read failed: ...' and writes nothing", msg.startswith("proof read failed:") and "db down" in msg and fp3.rows == {}, msg)
+import tmp_scope  # noqa: F401
 import json, tempfile, snapshot_dry_run as DR
 tmp = tempfile.mkdtemp(); pf, qf = os.path.join(tmp, "p.json"), os.path.join(tmp, "q.json")
 json.dump(payload, open(pf, "w")); json.dump({"create_queue": qrows}, open(qf, "w"))

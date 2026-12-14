@@ -2,6 +2,7 @@
 import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); JOB = os.path.join(ROOT, "job")
 sys.path.insert(0, JOB)
+import tmp_scope  # noqa: F401
 import tempfile
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
 _T = tempfile.TemporaryDirectory(prefix="weekly-metrics-", dir=HERE)

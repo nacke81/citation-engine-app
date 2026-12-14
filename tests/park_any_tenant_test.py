@@ -1,4 +1,5 @@
 """Park works for any tenant, NM first (t_cb7bad04). No network, no Chrome, no prod. Run: python tests/park_any_tenant_test.py (CI). Exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import hashlib, io, json, os, shutil, sys, tempfile, contextlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))

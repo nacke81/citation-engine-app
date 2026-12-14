@@ -6,6 +6,7 @@
   C4 relabel (job/relabel_cost.py): not-yet-built rows take the Catalog label, built rows keep label and state, only cost/build_action change, backup written first
   C5 create rows: transitions._kind_of follows the row's own kind, create_row stamps build_action create and a never-checked cost is unknown, no NM-only branch added
 """
+import tmp_scope  # noqa: F401
 import copy, json, os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")

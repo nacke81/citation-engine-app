@@ -1,5 +1,6 @@
 """Playbook backfill + stale flag + trace-to-verify (t_2cb780c2). Offline: temp vault, fake DB, no network.
 Run: python tests/playbook_backfill_test.py (CI). Exit 1 on any failure. The mutation checks at the end remove one guard and require the unsafe thing to HAPPEN."""
+import tmp_scope  # noqa: F401
 import hashlib, json, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "job"))

@@ -3,6 +3,7 @@ citylocalpro re-send result, bbb/businessyab owner specs, mail-only rows.
 No network, no browser, no vault, no CapSolver, no real mailbox, no real queue: fakes and temp files only. Run: python tests/batch17_test.py (CI).
 Lesson applied: urlopen / subprocess.run / imaplib are blocked FIRST, so a test that forgets a fake fails loudly."""
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write the prod Directory DB (tests/no_prod_directory_sink_test.py)
+import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, io, subprocess, urllib.request, contextlib, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
@@ -384,7 +385,7 @@ check("7 recheck never opens an owner page: no vault / login call in recheck.py"
 
 # ---- CI wiring ------------------------------------------------------------------------------------------------------------------------------------------------
 wf = os.path.join(HERE, "..", ".github", "workflows")
-ci = open(os.path.join(wf, os.listdir(wf)[0]), encoding="utf-8").read()
+ci = open(os.path.join(wf, "test-and-deploy.yml"), encoding="utf-8").read()
 check("CI runs this file", "tests/batch17_test.py" in ci)
 
 print("\n%d passed, %d failed" % (sum(ok), len(ok) - sum(ok)))

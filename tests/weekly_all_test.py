@@ -1,6 +1,7 @@
 """Weekly finder covers every Directory in ce_directories (t_716fc9cd). Scrubbed identity, no network, no write."""
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write the prod Directory DB (tests/no_prod_directory_sink_test.py)
 os.environ["CE_DIRECTORY_FIT_EXTRA"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "directory_fit_test.json")   # CE v3 slice 2: the invented test domains need fit data (unknown is not a fit)
+import tmp_scope  # noqa: F401
 import json, os, sys, tempfile
 from pathlib import Path
 

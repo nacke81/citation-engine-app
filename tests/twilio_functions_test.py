@@ -2,6 +2,7 @@
 Covers: the dry run reports 0 diff when the repo equals live; one changed byte / a missing file / an extra file / a changed manifest is a diff (exit 1);
 numbers are masked in a printed diff; unreadable live = exit 2; --export writes only local files; the script has no write verb toward Twilio; the repo
 sources keep FORWARD_TO and the Sync service id as Service env vars. Run: python tests/twilio_functions_test.py   exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import json, os, re, shutil, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))

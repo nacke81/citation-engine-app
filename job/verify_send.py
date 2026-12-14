@@ -462,12 +462,15 @@ class Runtime:
         _biz, org, item, url = tenant
         r = self._run(["node", os.path.join(HERE, "vault_username.cjs"), "--fill-js", FILL_JS, "--organization", org, "--collection", COLLECTION, "--name", item, "--url", url],
                       capture_output=True, text=True, timeout=180)
-        if getattr(r, "returncode", 1) != 0: return None
+        self.vault_reason = None
+        if getattr(r, "returncode", 1) != 0:
+            self.vault_reason = vault_reason_code(getattr(r, "stderr", None)); return None
         try:
             u = json.loads(r.stdout).get("username")
         except Exception:
-            return None
-        return u.strip() if isinstance(u, str) and u.strip() else None
+            self.vault_reason = "invalid-json"; return None
+        if isinstance(u, str) and u.strip(): return u.strip()
+        self.vault_reason = "no-username"; return None
 
     def business_phone_masked(self, tenant):
         """The masked business phone the Directory will text or call, from the approved identity file; None when unreadable."""
@@ -845,14 +848,26 @@ def _status(portal, request_id):
 VAULT_CHECK_S = 240   # a vault read that has not answered by now is a failed check (measured 59-72 s per bw login+unlock+sync)
 
 
+VAULT_REASONS = frozenset("""credentials-unavailable profile-env-unavailable invalid-item invalid-json invalid-options missing-options not-found locked
+bw-cli-missing cli-version-mismatch empty-session device-id-unavailable vault-command-failed vault-lock-failed vault-lock-unverified vault-logout-failed
+vault-cache-cleanup-failed no-username no-reason other""".split())
+
+
+def vault_reason_code(stderr):
+    """The helper's `reason=<code>` from its stderr, only when it is one of the helper's own codes; anything else is `other`. Never the username."""
+    m = re.search(r"reason=([a-z0-9-]{1,60})", stderr if isinstance(stderr, str) else "")
+    if not m: return "no-reason"
+    return m.group(1) if m.group(1) in VAULT_REASONS else "other"
+
+
 class VaultCheck:
     """t_4ee21e60: the vault identity check (the item exists and its username is the expected listings address) in a worker thread. login_username runs the same
     readItem as the old lookup-only call (scope, origin and deletion checks), so the separate lookup (59 s measured) is gone. The agent starts at once with the
     pinned address; `verify_step.py arm` will not go before mark_vault_ok, and a failed check kills the agent and ends the request signin_failed."""
     def __init__(self, rt, tenant, expected):
-        self._r, self._expected, self.state = {}, expected, None   # state: None running | True passed | False failed
+        self._r, self._expected, self.state, self.reason = {}, expected, None, None   # state: None running | True passed | False failed; reason: allowlisted code when failed
         def work():
-            try: self._r["u"] = rt.login_username(tenant)
+            try: self._r["u"] = rt.login_username(tenant); self._r["why"] = getattr(rt, "vault_reason", None)
             except Exception as e: self._r["err"] = type(e).__name__
         self._t = threading.Thread(target=work, daemon=True); self._t.start()
 
@@ -861,6 +876,9 @@ class VaultCheck:
         if self.state is None and not self._t.is_alive():
             u = self._r.get("u")
             self.state = bool(isinstance(u, str) and u.strip().lower() == self._expected)
+            if not self.state:   # a code from our own allowlist, never the username
+                why = self._r.get("why")
+                self.reason = "username-mismatch" if isinstance(u, str) and u.strip() else why if why in VAULT_REASONS else "exception" if "err" in self._r else "no-reason"
         return self.state
 
 
@@ -913,9 +931,9 @@ def _agent_run(request_id, portal, rt, req, row, entry, tenant, username, end, m
             if vault is not None:
                 vs = vault.poll()
                 if vs is True and not B.vault_ok(request_id): B.mark_vault_ok(request_id); log("vault identity check passed")
-                if vs is None and now - t0 >= VAULT_CHECK_S: vault.state = vs = False
+                if vs is None and now - t0 >= VAULT_CHECK_S: vault.state = vs = False; vault.reason = "timeout"
                 if vs is False:
-                    log("vault identity check failed; killing the agent"); agent.kill(); return end("failed", "signin_failed")
+                    log("vault identity check failed reason=%s; killing the agent" % (vault.reason or "no-reason")); agent.kill(); return end("failed", "signin_failed")
             if st in LIVE_STATUSES and sent_at is None: sent_at = now
             if st in ("verified", "failed", "could_not_start") and closed_at is None: closed_at = now
             if sent_at is None and closed_at is None and now - t0 >= AGENT_START_S and st not in LIVE_STATUSES:
@@ -931,7 +949,7 @@ def _agent_run(request_id, portal, rt, req, row, entry, tenant, username, end, m
     if vault is not None and vault.state is not True:   # the agent ended before the loop saw the check's verdict: take it now (fail closed)
         vault._t.join(VAULT_CHECK_S)
         if vault.poll() is not True:
-            log("vault identity check did not pass; nothing is kept"); return end("failed", "signin_failed")
+            log("vault identity check did not pass reason=%s; nothing is kept" % (vault.reason or "timeout")); return end("failed", "signin_failed")
     st = _status(portal, request_id)
     if st == "verified":
         log("done %s verified (finished by the helper)" % request_id)

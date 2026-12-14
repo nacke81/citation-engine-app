@@ -1,4 +1,5 @@
 """mail_scan: a Directory the listings@ scan cannot see is refused, never counted as 0 mail (t_2b13224d). No IMAP, no network, no real mail."""
+import tmp_scope  # noqa: F401
 import contextlib, io, json, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'job'))

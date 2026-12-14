@@ -1,6 +1,7 @@
 """The verify agent prompt names the tenant's browser (t_45fe02d4). No Chrome, no hermes, no network: the process list, the port listing and OwnedChrome are fakes.
 Run: python tests/verify_browser_test.py            (CI)
      python tests/verify_browser_test.py --mutations (CI) each mutation in a copy of job/ must make this suite FAIL."""
+import tmp_scope  # noqa: F401
 import contextlib, io, os, shutil, subprocess, sys, tempfile, types
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
 

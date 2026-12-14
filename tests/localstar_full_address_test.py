@@ -2,6 +2,7 @@
 Fixture tests/fixtures/localstar-scc-20261118.html is the signed-out localstar listing page (saved 2026-11-18), sanitized to the test identity: its Address Details block
 shows the street and city only; its Full Address row shows street, city, state and ZIP."""
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # t_be2150cd: never write the prod Directory DB
+import tmp_scope  # noqa: F401
 import os, re, sys, tempfile, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

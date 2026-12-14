@@ -12,6 +12,7 @@ os.environ["CE_PORTAL_ENV"] to an expression containing a string constant with "
 closed at open() before any request) on a line BEFORE the first such import, and must never pop / del / setdefault it afterwards.
 Run: python tests/no_prod_portal_sink_test.py (CI). Pure stdlib.
 """
+import tmp_scope  # noqa: F401
 import ast, os, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))

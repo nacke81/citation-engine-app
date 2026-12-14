@@ -7,6 +7,7 @@
   M5 snapshot authority: Moz rows carry DA, worksheet and unchecked rows null, through write_run
   M6 migration shape; request shape; token never printed; no portal seed / Directory traffic; dry run prints domains + count
 """
+import tmp_scope  # noqa: F401
 import copy, datetime, io, json, os, re, sys, tempfile, contextlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")

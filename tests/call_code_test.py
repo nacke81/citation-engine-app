@@ -1,6 +1,7 @@
 """call_code tests (t_262cb861). Fake Twilio client, fake transcriber, fake digits only. No network, no whisper, no portal, no real code.
 Run: python tests/call_code_test.py   exit 1 on any failure   (Windows needs a tz database: uv run --with tzdata python tests/call_code_test.py)
 """
+import tmp_scope  # noqa: F401
 import contextlib, io, json, os, sys, tempfile, urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "job"))

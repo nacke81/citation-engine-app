@@ -7,6 +7,7 @@ R1 golden: napFix 5, blocked 26, live 19, inProgress 9, declined 27 and the SAME
 R2 nap-fix means a wrong NAP read and nothing else (listing_url / evidence_url / urlKind listing / state found alone -> blocked).
 R3 write_run overlays every queue list: a fake portal, create_queue rows in the payload, a live create row's nap_check shows and counts in napChecked.
 """
+import tmp_scope  # noqa: F401
 import copy, io, json, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

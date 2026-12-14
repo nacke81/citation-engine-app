@@ -1,5 +1,6 @@
 """Proven write-back (t_eae8e59f): after an accepted code the BRIDGE writes the verify playbook from the sanitized trace. Offline: fake DB, fake runtime, no network.
 Run: python tests/playbook_proven_test.py (CI). Exit 1 on any failure. Mutations at the end remove one guard and require the unsafe thing to HAPPEN."""
+import tmp_scope  # noqa: F401
 import contextlib, io, json, os, re, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

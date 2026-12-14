@@ -1,4 +1,5 @@
 """Transition tests. Run: python tests/transitions_test.py (CI). No network: portal and activities are in-memory fakes."""
+import tmp_scope  # noqa: F401
 import os, sys, copy, json, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

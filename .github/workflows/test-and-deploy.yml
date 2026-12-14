@@ -56,6 +56,8 @@ jobs:
         run: python tests/snapshot_count_basis_test.py
       - name: No test reaches the prod Directory DB (scan)
         run: python tests/no_prod_directory_sink_test.py
+      - name: No test picks a workflow file by listdir order (scan)
+        run: python tests/ci_workflow_order_guard_test.py
       - name: Every deliverables write goes through the one helper that sets approved_at (guard + mutations)
         run: python tests/deliverables_helper_test.py
       - name: Directory call code transcript -> Telegram line (fake recordings, no network)
@@ -128,7 +130,7 @@ jobs:
       - name: Real yellowpagecity page stays match, street-only stays nap-incomplete
         run: python tests/yellowpagecity_fixture_test.py
       - name: readmail link rendering (activateid= stays byte-exact)
-        run: node tests/readmail_test.cjs
+        run: node tests/readmail_test.cjs && node --test tests/vault_username_test.cjs
       - name: Weekly Proof writer (match goes live and counts, mismatch waits, couldn't check writes nothing)
         run: python tests/proof_test.py
       - name: Proof gate (recheck comparator decides; partial NAP moves nothing)
@@ -265,8 +267,14 @@ jobs:
         run: python tests/weekly_all_test.py
       - name: Verify Now bridge + send run (strict RPC fake, sweeper, fence, code leak on every failure path; no network)
         run: python tests/verify_bridge_test.py
+      - name: Verify Now bridge offline alert (reason class in the log, 3 unreachable passes = one card, recovery line, stale claim swept not started; fake opener)
+        run: python tests/verify_bridge_offline_test.py
       - name: Verify Now agent send path (fake oneshot, helper CLI, vault username, relay window, directories file, --check, code leak)
         run: python tests/verify_agent_test.py
+      - name: Verify Now seat login (bw-seat.env only, no BW_ENV_FILE pin in the bridge cmd, vault check logs the reason code and never the username)
+        run: python tests/bw_seat_env_test.py
+      - name: Tests leave nothing in the system temp dir (tmp_scope guard)
+        run: python tests/tmp_scope_guard_test.py
       - name: Verify Now kill stops the gateway turn, pre-send fence, late_sent, liveness sweep, env + vault org in the prompt (fakes; no send)
         run: python tests/verify_kill_fence_test.py
       - name: Verify Now auto-allowlist on park (local file outside repo, repo wins, idempotent, postcard adds nothing, bridge fence)

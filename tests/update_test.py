@@ -1,4 +1,5 @@
 """job/update.py: fast-forward, fail closed, never destructive. Local bare origin, no network."""
+import tmp_scope  # noqa: F401
 import os, subprocess, sys, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 UPDATE = os.path.join(HERE, "..", "job", "update.py")

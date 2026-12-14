@@ -1,4 +1,5 @@
 """Full snapshot overlay + same-state notes (t_64c4d511). Run: python tests/snapshot_test.py (CI). No network: portal is an in-memory fake."""
+import tmp_scope  # noqa: F401
 import os, sys, copy, json, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")

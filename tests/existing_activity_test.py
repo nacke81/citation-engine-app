@@ -2,6 +2,7 @@
 Run: python tests/existing_activity_test.py (CI). No network: urlopen is poisoned, the portal is a fake that records calls.
 Mutations at the end prove the title test, the NAP gate and the one-writer rule can fail."""
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"   # never write the prod Directory DB
+import tmp_scope  # noqa: F401
 import sys, json, re, tempfile, urllib.request, io, contextlib, subprocess
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
@@ -115,7 +116,7 @@ check("W1 transitions.py has no literal deliverables path and calls write_delive
 def run_mutant(name, old, new, probe):
     code = src.replace(old, new); assert code != src, name
     d = tempfile.mkdtemp(prefix="ce-mut-"); mp = os.path.join(d, "transitions.py"); open(mp, "w", encoding="utf-8").write(code)
-    env = dict(os.environ, CE_MUT_PATH=d)
+    env = dict(os.environ, CE_MUT_PATH=d, PYTHONPATH=HERE)   # the copy lives in a temp dir: keep tests/ importable (tmp_scope)
     t = open(__file__, encoding="utf-8").read().replace('sys.path.insert(0, os.path.join(ROOT, "job"))', 'sys.path.insert(0, os.path.join(ROOT, "job")); sys.path.insert(0, os.environ["CE_MUT_PATH"])')
     tp = os.path.join(d, "t.py"); open(tp, "w", encoding="utf-8").write(t.replace("HERE = os.path.dirname(os.path.abspath(__file__))", "HERE = %r" % HERE))
     res = subprocess.run([sys.executable, tp], capture_output=True, text=True, env=env, timeout=120)

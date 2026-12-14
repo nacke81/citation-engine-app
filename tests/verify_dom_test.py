@@ -1,5 +1,6 @@
 """Verify Now DOM landed check tests (t_00a83602). No network, no Chrome (CE_NO_CDP is set by verify_fakes), fake CDP DOM snapshots only.
 Run: python tests/verify_dom_test.py (CI). `--mutations` runs only the mutation checks (each must be CAUGHT). Exit 1 on any failure."""
+import tmp_scope  # noqa: F401
 import contextlib, io, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

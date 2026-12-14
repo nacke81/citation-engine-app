@@ -1,6 +1,7 @@
 """Directory playbooks + signup-is-the-send carve-out + tenant-aware vault resolver (t_413687a7). Offline: fake DB, fake runtime, no network, no Chrome.
 Run: python tests/playbook_test.py (CI). Exit 1 on any failure.   Dry run: python tests/playbook_test.py --print-thumbtack  (prints the prompt built from the seed).
 Mutations at the end re-run the same checks with one guard removed and require the unsafe thing to HAPPEN (a refusal test that never saw the unsafe path proves nothing)."""
+import tmp_scope  # noqa: F401
 import contextlib, io, json, os, re, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()

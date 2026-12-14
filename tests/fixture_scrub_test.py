@@ -1,4 +1,5 @@
 """Saved-page fixtures must never carry a Google API key (t_6df6203a). Run: python tests/fixture_scrub_test.py (CI). No network."""
+import tmp_scope  # noqa: F401
 import os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -66,7 +67,7 @@ def run_leak(mutate):
     open(os.path.join(td, "denylist.json"), "w").write(open(os.path.join(HERE, "denylist.json")).read())
     return root, td
 def leak_rc(root, td):
-    r = subprocess.run([sys.executable, os.path.join(td, "leak_check.py")], capture_output=True, text=True); return r.returncode, r.stdout
+    r = subprocess.run([sys.executable, os.path.join(td, "leak_check.py")], capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=HERE)); return r.returncode, r.stdout
 root, td = run_leak(False)
 rc, out = leak_rc(root, td)
 check("L1 leak_check passes on a clean tree (planted control caught)", rc == 0 and "PASS planted Google-key control" in out, out)

@@ -2,6 +2,7 @@
 No network, no browser, no vault, no real queue: fakes and temp files only. Run: python tests/batch18_test.py (CI).
 Lesson applied: urlopen / subprocess.run are blocked FIRST, so a test that forgets a fake fails loudly; the live-page shapes below are copied from the
 real pages seen on 2026-10-27 (not invented), because a fixture-only spec is what failed in batch 18."""
+import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, copy, io, subprocess, urllib.request, contextlib, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
@@ -160,7 +161,7 @@ check("5 BACKOFF_DAYS is 2", R.BACKOFF_DAYS == 2 and src.count("_backoff(") >= 5
 
 # ---- CI wiring ------------------------------------------------------------------------------------------------------------------------------------------
 wf = os.path.join(HERE, "..", ".github", "workflows")
-ci = open(os.path.join(wf, os.listdir(wf)[0]), encoding="utf-8").read()
+ci = open(os.path.join(wf, "test-and-deploy.yml"), encoding="utf-8").read()
 check("CI runs this file", "tests/batch18_test.py" in ci)
 
 print("\n%d passed, %d failed" % (sum(ok), len(ok) - sum(ok)))

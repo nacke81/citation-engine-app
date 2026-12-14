@@ -1,5 +1,6 @@
 """recheck --any-state --write promotes a NAMED needs-human row to live on a match, and changes nothing else (t_dca17786).
 No network, no browser, no vault, no prod env: fakes and temp files only. Run: python tests/recheck_promote_test.py (CI)."""
+import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, copy, io, urllib.request, contextlib, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
