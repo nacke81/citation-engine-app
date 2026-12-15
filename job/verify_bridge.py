@@ -64,7 +64,7 @@ class BridgeError(Exception):
 
 
 # ---- t_6e1f9668: what a failed portal call looked like, and whether the portal was reachable at all ----------------------------------
-OFFLINE_PASSES = 3   # unreachable passes in a row before ONE alert card
+OFFLINE_ALERT_S = 300   # unreachable this long (half SWEEP_AFTER_S, a click is only lost after that) before ONE alert card; time, not pass count
 OFFLINE_STATE = "verify-bridge-outage.json"   # under the logs dir: {consecutive, since, alerted}
 
 
@@ -619,23 +619,24 @@ def _write_state(st):
     os.replace(tmp, p)
 
 
-def offline_card_argv(since):
+def offline_card_argv(since, minutes=None):
     import postcard_step as PS
     t = _parse(since)
+    if minutes is None: minutes = OFFLINE_ALERT_S // 60
     shown = t.astimezone().strftime("%Y-%m-%d %H:%M %Z").strip() if t else since
     title = "Verify bridge offline: portal unreachable since %s" % shown
-    body = ("The Verify Now bridge could not reach the portal for %d passes in a row (first failure %s). Clicks sent in this time wait and are swept as could_not_start/timeout. "
+    body = ("The Verify Now bridge could not reach the portal for %d min (first failure %s). Clicks sent in this time wait and are swept as could_not_start/timeout. "
             "Next step: check the agent box (network or DNS, VPN, sleep or reboot, the bridge scheduled task). The bridge logs a recovery line when the portal answers again. "
-            "This card carries no key, no request body and no code." % (OFFLINE_PASSES, shown))
+            "This card carries no key, no request body and no code." % (minutes, shown))
     return [PS._hermes_exe(), "-p", PS.REVIEWER, "kanban", "--board", PS.REVIEWER, "create", title, "--assignee", PS.REVIEWER,
             "--workspace", "scratch", "--idempotency-key", "verify-bridge-offline:%s" % since, "--body", body]
 
 
-def file_offline_card(since, runner=None):
+def file_offline_card(since, runner=None, minutes=None):
     if os.environ.get("CE_NO_CARDS") == "1" and runner is None and _card_runner is None:
         log("offline card skipped (CE_NO_CARDS)"); return False
     try:
-        (runner or _card_runner or subprocess.run)(offline_card_argv(since), capture_output=True, timeout=CARD_TIMEOUT_S, check=True)
+        (runner or _card_runner or subprocess.run)(offline_card_argv(since, minutes), capture_output=True, timeout=CARD_TIMEOUT_S, check=True)
         return True
     except Exception as e:
         log("offline card failed: %s" % type(e).__name__); return False
@@ -650,8 +651,10 @@ def track_outage(down, up, now=None, card_runner=None):
         if st["consecutive"] == 0: st["since"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         st["consecutive"] += 1
         log("portal unreachable: pass %d in a row since %s" % (st["consecutive"], st["since"]))
-        if st["consecutive"] >= OFFLINE_PASSES and not st["alerted"]:
-            st["alerted"] = file_offline_card(st["since"], runner=card_runner)
+        t0 = _parse(st["since"])
+        down_s = (now - t0).total_seconds() if t0 else 0
+        if down_s >= OFFLINE_ALERT_S and not st["alerted"]:
+            st["alerted"] = file_offline_card(st["since"], runner=card_runner, minutes=int(down_s // 60))
         _write_state(st)
     elif up > 0 and st["consecutive"] > 0:
         log("portal reachable again after %d unreachable passes since %s" % (st["consecutive"], st["since"]))
