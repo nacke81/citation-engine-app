@@ -1,4 +1,5 @@
 """t_6e1f9668: the bridge logs the real reason class, alerts once when the portal is unreachable, and never starts a send run for a stale request.
+t_0827d363: the alert is time based (OFFLINE_ALERT_S = 300), not a pass count: a 45 s DNS blip files no card.
 Real portal.Portal with a fake opener. No network, no live portal, no card runner but the fake. Run: python tests/verify_bridge_offline_test.py. Exit 1 on any failure."""
 import tmp_scope  # noqa: F401
 import contextlib, datetime, io, json, os, socket, sys, tempfile, urllib.error
@@ -55,6 +56,8 @@ def pass_(mode, cards, now=F.NOW):
     rpc = B.VerifyRpc(pt)
     return quiet(B.run_pass, pt, rpc, now, lambda *a, **k: object(), cards)
 
+def T(sec): return F.NOW + datetime.timedelta(seconds=sec)
+
 # ---- 1. reason class in the log, never the key or a body -------------------------------------------------------------------------
 for mode, want in (("dns", "URLError getaddrinfo"), ("timeout", "URLError timeout"), ("refused", "URLError refused"), ("http503", "HTTPError 503")):
     reset_state()
@@ -77,50 +80,58 @@ for label, exc, tname in (("PortalWriteError plain message", P.PortalWriteError(
     check("1b %s: no key, no body, no host in the log" % label, KEY not in text and "SECRETKEY" not in text and "body-secret" not in text and "example.invalid" not in text and "rest/v1" not in text)
     check("1b %s: not counted as unreachable" % label, not os.path.exists(B._state_path()) or state()["consecutive"] == 0)
 
-# ---- 2. consecutive unreachable passes -> one card ---------------------------------------------------------------------------------
+# ---- 2. unreachable for OFFLINE_ALERT_S (time, not pass count) -> one card ---------------------------------------------------------
+check("2 threshold is 300 s", B.OFFLINE_ALERT_S == 300)
 reset_state(); cards = F.FakeCards()
 def offline_keys(): return [k for k in cards.by_key if k.startswith("verify-bridge-offline:")]
-_, t1 = pass_("dns", cards); _, t2 = pass_("dns", cards)
-check("2 no card after 1 and 2 unreachable passes", offline_keys() == [] and state()["consecutive"] == 2)
-_, t3 = pass_("dns", cards)
-check("2 exactly one card after the 3rd pass", len(offline_keys()) == 1 and len([a for a in cards.argvs if any(x.startswith("Verify bridge offline") for x in a)]) == 1)
+def offline_argvs(): return [a for a in cards.argvs if any(x.startswith("Verify bridge offline") for x in a)]
+# the 12/15 blip: 3 sub-passes 15 s apart, then the portal answers in the same tick
+for s_ in (0, 15, 30): pass_("dns", cards, now=T(s_))
+check("2 a 45 s blip (3 passes) files no card", offline_keys() == [] and offline_argvs() == [] and state()["consecutive"] == 3 and state()["alerted"] is False)
+good = F.StrictPortal(requests=[], verifications=[])
+_, tr = quiet(B.run_pass, good, B.VerifyRpc(good), T(45), lambda *a, **k: object(), cards)
+check("2 blip recovery logs the pass count and resets state", "portal reachable again after 3 unreachable passes" in tr and state() == {"consecutive": 0, "since": "", "alerted": False}, tr)
+# a real outage: 15 s passes from T(100)
+base = 100
+for s_ in range(0, 285, 15): pass_("dns", cards, now=T(base + s_))
+check("2 no card at 270 s unreachable (still under 300 s)", offline_keys() == [] and offline_argvs() == [])
+pass_("dns", cards, now=T(base + 299))
+check("2 no card at 299 s", offline_keys() == [] and offline_argvs() == [])
+_, t5 = pass_("dns", cards, now=T(base + 300))
+check("2 exactly one card at 300 s unreachable", len(offline_keys()) == 1 and len(offline_argvs()) == 1, len(offline_argvs()))
 argv = cards.by_key[offline_keys()[0]]
 title = argv[argv.index("create") + 1]
+body = argv[argv.index("--body") + 1]
 check("2 title is 'Verify bridge offline: portal unreachable since <time>'", title.startswith("Verify bridge offline: portal unreachable since ") and len(title) > 52, title)
+check("2 body says 'for 5 min', not passes", "for 5 min (first failure" in body and "passes in a row" not in body, body[:90])
 check("2 card goes to the reviewer board and assignee, same path as the VERIFY NOW cards",
       argv[argv.index("--board") + 1] == B.card_argv(F.RID, "starting", 700)[B.card_argv(F.RID, "starting", 700).index("--board") + 1]
       and argv[argv.index("--assignee") + 1] == B.card_argv(F.RID, "starting", 700)[B.card_argv(F.RID, "starting", 700).index("--assignee") + 1] and "--workspace" in argv)
 check("2 card text has no key and no body", KEY not in " ".join(argv) and "XX000" not in " ".join(argv))
-check("2 pass 3 logs the unreachable count", "pass 3 in a row" in t3)
-for _ in range(3): pass_("dns", cards)
-check("2 no duplicate while the outage lasts (6 passes, 1 card; state alerted)", len(offline_keys()) == 1 and state()["alerted"] is True and state()["consecutive"] == 6)
-# FakeCards dedupes by key, so the key count above proves only the fake. The runner itself must be launched ONCE (guards `and not st["alerted"]`).
-offline_argvs = [a for a in cards.argvs if any(x.startswith("Verify bridge offline") for x in a)]
-check("2 the card runner was launched exactly once across 6 dead passes (no relaunch, not just a deduped key)", len(offline_argvs) == 1, len(offline_argvs))
-# state survives a fresh read (separate process shape): it is a file under logs/
+check("2 the alerting pass logs the unreachable count", "in a row" in t5)
+for s_ in (315, 330, 600): pass_("dns", cards, now=T(base + s_))
+check("2 no duplicate while the outage lasts (state alerted, runner launched once)", len(offline_keys()) == 1 and len(offline_argvs()) == 1 and state()["alerted"] is True)
 check("2 state file is under the logs dir", B._state_path().startswith(os.environ["CE_LOGS"]) and os.path.exists(B._state_path()))
-# recovery
-good = F.StrictPortal(requests=[], verifications=[])
-_, tr = quiet(B.run_pass, good, B.VerifyRpc(good), F.NOW, lambda *a, **k: object(), cards)
-check("2 recovery line logged once with the pass count", tr.count("portal reachable again after 6 unreachable passes") == 1, tr)
+n_unreach = state()["consecutive"]
+_, tr = quiet(B.run_pass, good, B.VerifyRpc(good), T(base + 700), lambda *a, **k: object(), cards)
+check("2 recovery line logged once with the pass count", tr.count("portal reachable again after %d unreachable passes" % n_unreach) == 1, tr)
 check("2 state cleared after recovery", state() == {"consecutive": 0, "since": "", "alerted": False})
-_, tr2 = quiet(B.run_pass, good, B.VerifyRpc(good), F.NOW, lambda *a, **k: object(), cards)
+_, tr2 = quiet(B.run_pass, good, B.VerifyRpc(good), T(base + 715), lambda *a, **k: object(), cards)
 check("2 no second recovery line", "reachable again" not in tr2)
 # a new outage after recovery files a new card (new since)
-later = F.NOW + datetime.timedelta(hours=1)
-for _ in range(3): pass_("dns", cards, now=later)
+for s_ in (3600, 3900): pass_("dns", cards, now=T(s_))
 check("2 a new outage files its own card", len(offline_keys()) == 2)
 
 # ---- 3. what must NOT count ---------------------------------------------------------------------------------------------------------
 reset_state(); c2 = F.FakeCards()
-for _ in range(5): pass_("http503", c2)
+for s_ in range(0, 600, 60): pass_("http503", c2, now=T(s_))
 check("3 HTTP 503 passes (portal answered) never count or alert", [k for k in c2.by_key if k.startswith("verify-bridge-offline")] == [])
 check("3 HTTP 503 leaves no outage state", not os.path.exists(B._state_path()) or state()["consecutive"] == 0)
 reset_state(); c3 = F.FakeCards()
-pass_("dns", c3); pass_("dns", c3)
-good2 = F.StrictPortal(requests=[], verifications=[]); quiet(B.run_pass, good2, B.VerifyRpc(good2), F.NOW, lambda *a, **k: object(), c3)
-pass_("dns", c3); pass_("dns", c3)
-check("3 control: a reachable pass in the middle resets the count (no card after 2+2)", [k for k in c3.by_key if k.startswith("verify-bridge-offline")] == [] and state()["consecutive"] == 2)
+pass_("dns", c3, now=T(0)); pass_("dns", c3, now=T(200))
+good2 = F.StrictPortal(requests=[], verifications=[]); quiet(B.run_pass, good2, B.VerifyRpc(good2), T(250), lambda *a, **k: object(), c3)
+pass_("dns", c3, now=T(400)); pass_("dns", c3, now=T(500))
+check("3 control: a reachable pass in the middle restarts the outage clock (no card at 200+100 s)", [k for k in c3.by_key if k.startswith("verify-bridge-offline")] == [] and state()["consecutive"] == 2)
 # mixed pass: one call answered, others dead -> not an unreachable pass
 class Mixed:
     def __init__(self): self.n = 0
@@ -129,7 +140,7 @@ class Mixed:
         if self.n == 1: return []
         raise P.PortalWriteError("x") from urllib.error.URLError(socket.gaierror(11001, "x"))
 reset_state(); c4 = F.FakeCards()
-for _ in range(4): quiet(B.run_pass, Mixed(), None or B.VerifyRpc(Mixed()), F.NOW, lambda *a, **k: object(), c4)
+for s_ in range(0, 1200, 300): quiet(B.run_pass, Mixed(), None or B.VerifyRpc(Mixed()), T(s_), lambda *a, **k: object(), c4)
 check("3 a pass where the portal answered once is not counted", [k for k in c4.by_key if k.startswith("verify-bridge-offline")] == [])
 
 # ---- 4. a failed card is retried, still one card lands -----------------------------------------------------------------------------
@@ -140,10 +151,10 @@ class FlakyOnce(F.FakeCards):
         if self.fail and "Verify bridge offline" in " ".join(argv): self.fail = False; raise OSError("hermes missing")
         return super().__call__(argv, **kw)
 fc = FlakyOnce()
-for _ in range(3): pass_("dns", fc)
-check("4 card failure on pass 3 leaves alerted False", state()["alerted"] is False and [k for k in fc.by_key if k.startswith("verify-bridge-offline")] == [])
-pass_("dns", fc); pass_("dns", fc)
-check("4 retried on pass 4, exactly one card, then quiet", len([k for k in fc.by_key if k.startswith("verify-bridge-offline")]) == 1 and state()["alerted"] is True)
+for s_ in (0, 150, 300): pass_("dns", fc, now=T(s_))
+check("4 card failure at 300 s leaves alerted False", state()["alerted"] is False and [k for k in fc.by_key if k.startswith("verify-bridge-offline")] == [])
+pass_("dns", fc, now=T(315)); pass_("dns", fc, now=T(330))
+check("4 retried on the next pass, exactly one card, then quiet", len([k for k in fc.by_key if k.startswith("verify-bridge-offline")]) == 1 and state()["alerted"] is True)
 
 # ---- 5. stale claim: swept, not started --------------------------------------------------------------------------------------------
 reset_state()
