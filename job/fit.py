@@ -112,6 +112,7 @@ def open_off_category(q, biz, data=None):
     """Rows a queue file still holds for a Directory the business does not fit: state not rejected / skipped, and not already parked for fit. -> [(row, code, basis)]"""
     out = []
     for r in load_rows(q):
+        if r.get("id") and r.get("directory"): Q.require_bare_directory(r["directory"], r["id"])   # t_6e5dda96: a sweep refuses a non-bare row, naming it
         if r.get("state") in ("rejected", "skipped") or not r.get("directory") or _parked_for_fit(r): continue
         v, code, basis = fit_verdict(r["directory"], biz, data)
         if v != "fit": out.append((r, code, basis))
