@@ -13,6 +13,7 @@ from urllib.parse import quote_plus as qp, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fsretry as FSR  # noqa: E402
+import buildqueue as Q  # noqa: E402  (t_6e5dda96: bare-directory guard)
 import fit as FIT  # noqa: E402  (CE v3 slice 2: category fit is asked before a create row is made)
 from core import judge_listing, classify, Result, HttpFetcher  # noqa: E402
 from cfg import S  # noqa: E402
@@ -142,6 +143,7 @@ def merge_create_queue(queue, decisions, rows, day, *, biz, fit_data=None):
         if fv != "fit":
             print(r.get("directory"), "refused, not queued:", fcode, fbasis, flush=True); continue
         if r["id"] not in have:
+            Q.require_bare_directory(r.get("directory"), r.get("id"))   # t_6e5dda96
             cq["rows"].append(r); have[r["id"]] = r
     for key, d in decisions.items():
         rid = "create-" + key.split(".")[0]

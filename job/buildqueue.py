@@ -4,7 +4,7 @@ This module makes no outbound calls of any kind. A live Directory adapter does n
 submit_row refuses unless the row carries a Mike approval recorded for that exact row id, and unless the login can be read from
 Vaultwarden at run time (injected getter; missing or failing -> refuse). SCC only.
 """
-import json, os, sys
+import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -32,6 +32,20 @@ class SubmitRefused(QueueError):
     pass
 
 
+# t_6e5dda96: a queue row's `directory` is a bare domain (example.com), the same shape directories.ensure_directory accepts. Hints like "(local.yahoo.com)" go in listing_url / note.
+BARE_DIRECTORY_RE = re.compile(r"[a-z0-9][a-z0-9\-]*(\.[a-z0-9][a-z0-9\-]*)+")
+
+
+def is_bare_directory(directory):
+    return isinstance(directory, str) and bool(BARE_DIRECTORY_RE.fullmatch(directory.strip().lower()))
+
+
+def require_bare_directory(directory, row_id=None):
+    """Refuse a non-bare `directory`, naming the row id (or, for a row not yet built, the value)."""
+    if not is_bare_directory(directory):
+        raise QueueError("row %s has a non-bare directory %r: a queue row's directory is a bare domain like example.com (put hints in listing_url or build_note)" % (row_id if row_id else "(new)", directory))
+
+
 def parse_rows(q):
     rows = list(q.get("fix_queue", [])) + list(q.get("create_rows", []))
     ids = [r.get("id") for r in rows]
@@ -42,6 +56,7 @@ def parse_rows(q):
             raise QueueError("row %s has invalid state %r" % (r["id"], r.get("state")))
         if not r.get("directory"):
             raise QueueError("row %s has no directory" % r["id"])
+        require_bare_directory(r["directory"], r["id"])   # t_6e5dda96: read-side guard; every transition / write path parses first
     return rows
 
 

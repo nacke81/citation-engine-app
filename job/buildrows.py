@@ -64,6 +64,7 @@ def decide(d, st, ck):
 
 def make_row(d, action, why, url, diffs, day, canon):
     dom = d["domain"]
+    Q.require_bare_directory(dom)   # t_6e5dda96: a row never enters the queue with a non-bare directory
     base = {"directory": dom, "priority": d.get("priority"), "da": d.get("da"), "found_on": day, "cost": Q.cost_label(d.get("cost")),   # t_c2310ea2: free only when the Catalog says free
 
             "signup_url": d.get("signup_url"), "claim_url": d.get("claim_url"), "build_note": why}
