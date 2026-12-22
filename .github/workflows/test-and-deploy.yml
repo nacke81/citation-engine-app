@@ -187,6 +187,8 @@ jobs:
         run: python tests/recheck_phone_test.py
       - name: Recheck reads signed out (fresh context, never the signed-in profile)
         run: python tests/recheck_signedout_test.py
+      - name: Recheck subdomain-root permalink (t_d99f99ea)
+        run: python tests/recheck_subdomain_root_test.py
       - name: Site guard, quota wall, one read per row, replay (t_e34fc55c)
         run: python tests/sitegate_test.py
       - name: Fewer spaced loads, --from-read, off-screen Chrome (t_0c4ebee8)
