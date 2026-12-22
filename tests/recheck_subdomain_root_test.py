@@ -20,6 +20,10 @@ for bad, d in (("https://hub.biz/", "hub.biz"), ("https://www.hub.biz/", "hub.bi
                ("https://nackemedia.hub.biz/", "other.com"), ("https://nackemedia.hub.biz/", None),
                ("https://x.hub.biz/add", "hub.biz"), ("https://x.hub.biz/claim", "hub.biz"), ("https://x.hub.biz/claim?a=1", "hub.biz")):
     check("S5 still an entry page: %s (%s)" % (bad, d), R._is_entry_page(bad, d))
+for bad, d in (("https://us.enrollbusiness.com/", "enrollbusiness.com"), ("https://m.yelp.com/", "yelp.com"), ("https://app.foursquare.com/", "foursquare.com"),
+               ("https://nackemedia.example.com/", "example.com")):
+    check("S8 not opted in, stays an entry page: %s (%s)" % (bad, d), R._is_entry_page(bad, d))
+check("S9 _permalink on non-opted subdomain root is None", R._permalink({"directory": "enrollbusiness.com", "listing_url": "https://us.enrollbusiness.com/"}) is None)
 check("S6 bare homepage row has no permalink", R._permalink({"directory": "hub.biz", "listing_url": "https://hub.biz/"}) is None)
 check("S7 legacy one-arg call unchanged", R._is_entry_page("https://showmelocal.com/") and not R._is_entry_page("https://a.example/listing/x-1"))
 print("%d/%d passed" % (sum(ok), len(ok))); sys.exit(0 if all(ok) else 1)
