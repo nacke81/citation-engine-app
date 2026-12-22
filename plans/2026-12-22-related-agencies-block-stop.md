@@ -3,7 +3,7 @@
 Cites lesson `docs/lessons/2026-12-11-a-test-that-makes-temp-dirs-must-own-their-removal.md`: the new test is offline, pure (`compare` on text), makes no temp dirs, no prod DB, no live queue, no live Directory read.
 
 ## Problem
-Evidence: `Projects/citation-engine-v3/build/evidence/2027-01-nm-supply-wave.md` row designrush.com: verdict `mismatch city Memphis`, but "Memphis, Tennessee" appears only in the "More Agencies Like Nacke Media" block (another agency). The page's own address is correct.
+Evidence: `Projects/citation-engine-v3/build/evidence/2027-01-nm-supply-wave.md` row designrush.com: verdict `mismatch city Memphis`, but "Memphis, Tennessee" appears only in the "More Agencies Like <business>" block (another agency). The page's own address is correct.
 
 Reproduced offline (scratch, before any edit). NM canonical = `address: "Testville, TN 39999"` + `street_if_required` (street-optional R1 record). Page text `Birch Media / Testville, Tennessee 39999 / More Agencies Like Birch Media / Rival Agency / Memphis, Tennessee` -> `mismatch [('city','Memphis, Tennessee')]`.
 
