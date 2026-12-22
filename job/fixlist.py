@@ -20,7 +20,8 @@ PHONE_RE = re.compile(r"(?<!\d)\(?(\d{3})\)?[\s.\-]*(\d{3})[\s.\-]*(\d{4})(?!\d)
 
 STOP_RE = re.compile(r"(?i)^(claim (this|your) (business|listing)|is this your business|manage your free|showing \d|featured\b|"
                      r"places near|similar |you might also like|people also|.{0,40} near me in |"
-                     r"ratings and reviews|also at\b|nearby\b|related\b|top collections|other (businesses|listings)|businesses near|more from|you may also)")   # r3: neighbour sections end the card
+                     r"ratings and reviews|also at\b|nearby\b|related\b|top collections|other (businesses|listings)|businesses near|more from|you may also|"
+                     r"more\s+(?:[\w&-]+\s+){0,3}?(?:like|similar)\b)")   # t_e4c64ce2: "More Agencies Like <name>" is another business's block   # r3: neighbour sections end the card
 # r4: a line is prose only when it reads as a phrase ("4 reviews from", "find their way", "helped 100", "100 local businesses"); never for one word that is also a street word
 PROSE_RE = re.compile(r"(?i)\b\d+\s+(?:reviews?|ratings?|stars?|years?|miles?)\s+(?:from|ago|away|of|in)\b|\bfind\s+their\s+way\b|\bhelped\s+\d+|\b\d+\s+(?:local\s+)?businesses\b|\bfrom\s+Dr\b")
 SEARCHY_URL_RE = re.compile(r"(?i)/search|[?&](q|query|search|search_terms|find_desc|find_text|what)=|/explore|/maps/search")
