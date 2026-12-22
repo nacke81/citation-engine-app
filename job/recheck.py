@@ -934,7 +934,7 @@ ENTRY_RE = re.compile(r"(?i)/(add|add-?business|add-?listing|add_listing|submit|
 
 
 def _is_directory_subdomain(url, directory):
-    """t_d99f99ea: True when the Directory is opted in (listing.SUBDOMAIN_ROOT_LISTINGS) and url's host is a proper, non-www subdomain of it (nackemedia.hub.biz).
+    """t_d99f99ea: True when the Directory is opted in (listing.SUBDOMAIN_ROOT_LISTINGS) and url's host is a proper, non-www subdomain of it (acme-demo.hub.biz).
     Some Directories (hub.biz) give each business only its subdomain root, so that root IS the listing, not the bare homepage."""
     from urllib.parse import urlparse
     d = (directory or "").strip().lower()

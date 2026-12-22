@@ -29,7 +29,7 @@ PERMALINK = {
     "localsolution.com": r"^/b/[^/?]+/[^/?]+",                                  # t_3ac43137: /b/<city-st>/<slug>; the homepage / add form are not listings
     "listyourbusiness.us": r"^/category/[^/?]+/[a-z\-]+/[^/?]+/?$",            # /category/<cat>/<state>/<slug>
 }
-# t_d99f99ea: Directories that give each business ONLY its subdomain root (nackemedia.hub.biz/); there that root IS the listing. Opt-in per Directory:
+# t_d99f99ea: Directories that give each business ONLY its subdomain root (acme-demo.hub.biz/); there that root IS the listing. Opt-in per Directory:
 # on every other Directory a non-www subdomain root (us.enrollbusiness.com, m.yelp.com, app.foursquare.com) is a homepage, not a listing.
 SUBDOMAIN_ROOT_LISTINGS = {"hub.biz"}
 SEARCHY = re.compile(r"(?i)/search|/s/|[?&](q|query|search_terms|find_desc|what|find_text)=|/explore|/category|/categories")
