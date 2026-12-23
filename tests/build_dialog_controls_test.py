@@ -30,7 +30,7 @@ class DialogControls(unittest.TestCase):
         path = self.prefs(self.build, {"signin": {"allowed": True, "other": 123}, "profile": {"name": "Directory logins"}})
         KA.prepare_build_profile(self.build)
         with open(path, encoding="utf-8") as f: actual = json.load(f)
-        self.assertEqual(actual, {"signin": {"allowed": False, "allowed_on_next_startup": False, "other": 123}, "profile": {"name": "Directory logins"}})
+        self.assertEqual(actual, {"signin": {"allowed": False, "allowed_on_next_startup": False, "other": 123}, "profile": {"name": "Directory logins", "password_manager_enabled": False}, "credentials_enable_service": False})
         self.assertFalse(os.path.exists(path + ".build-dialogs.tmp"))
 
     def test_other_profile_is_byte_untouched(self):
