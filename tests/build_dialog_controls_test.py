@@ -1,4 +1,5 @@
 """Offline fixed-profile launch controls. Never starts Chrome or touches a real profile."""
+import tmp_scope  # noqa: F401
 import json, os, sys, tempfile, unittest
 from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "job"))
