@@ -97,6 +97,10 @@ def prepare_build_profile(profile):
     signin = prefs.setdefault("signin", {})
     signin["allowed"] = False
     signin["allowed_on_next_startup"] = False
+    # Password-save UI is browser chrome too and can escape the off-screen
+    # window after a website login. The vault, not Chrome, owns these logins.
+    prefs["credentials_enable_service"] = False
+    prefs.setdefault("profile", {})["password_manager_enabled"] = False
     os.makedirs(os.path.dirname(path), exist_ok=True)
     # Same directory, atomic replacement. Malformed prefs fail closed; never
     # replace them with an empty profile and lose Directory logins.
