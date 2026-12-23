@@ -72,9 +72,40 @@ def cdp_alive(port=PORT, urlopen=urllib.request.urlopen, timeout=2):
         return False
 
 
+# Only the fixed build profile gets these controls. A website login must not
+# sign Chrome itself in, or hand passkey enrollment to Windows Hello on Mike's
+# desktop. WebAuthenticationUseNativeWinApi is verified on Chrome 159: disabling
+# it keeps navigator.credentials.create() in Chrome (no CredentialUIBroker).
+BUILD_PROFILE = os.path.join(LOCAL, "citation-engine", "build-profile")
+BUILD_DIALOG_FLAGS = ("--disable-features=WebAuthenticationUseNativeWinApi",)
+
+
+def is_build_profile(profile):
+    return os.path.normcase(os.path.abspath(profile)) == os.path.normcase(os.path.abspath(BUILD_PROFILE))
+
+
+def prepare_build_profile(profile):
+    """Offline only, immediately before launching the fixed profile. Never call on a running Chrome."""
+    if not is_build_profile(profile): return
+    path = os.path.join(profile, "Default", "Preferences")
+    try:
+        with open(path, encoding="utf-8") as f: prefs = json.load(f)
+    except FileNotFoundError:
+        prefs = {}
+    prefs.setdefault("signin", {})["allowed"] = False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    # Same directory, atomic replacement. Malformed prefs fail closed; never
+    # replace them with an empty profile and lose Directory logins.
+    tmp = path + ".build-dialogs.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(prefs, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp, path)
+
+
 def chrome_args(profile=PROFILE, port=PORT, chrome=CHROME):
+    dialog_flags = BUILD_DIALOG_FLAGS if is_build_profile(profile) else ()
     return [chrome, "--remote-debugging-port=%d" % port, "--user-data-dir=%s" % profile, "--window-position=%s" % window_pos(), "--window-size=1400,900",
-            "--no-first-run", "--no-default-browser-check", *CLEAN_FLAGS, "about:blank"]
+            "--no-first-run", "--no-default-browser-check", *CLEAN_FLAGS, *dialog_flags, "about:blank"]
 
 
 def set_window(show, port=PORT, cdp=None):
@@ -113,6 +144,7 @@ def ensure_up(port=PORT, profile=PROFILE, *, alive=None, popen=None, sleep=time.
     alive = alive or (lambda: cdp_alive(port))
     if alive(): return "up"
     os.makedirs(profile, exist_ok=True)
+    prepare_build_profile(profile)
     kw = {"creationflags": _detached_flags()} if sys.platform == "win32" else {"start_new_session": True}
     (popen or subprocess.Popen)(chrome_args(profile, port, chrome), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, **kw)
     for _ in range(max(1, int(wait_s / 0.5))):

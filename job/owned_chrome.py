@@ -94,6 +94,12 @@ class OwnedChrome:
         self.job = _make_kill_job()
         args = [CHROME, f"--remote-debugging-port={self.port}", f"--user-data-dir={self.profile}", f"--window-position={window_pos()}",
                 "--window-size=1400,900", "--no-first-run", "--no-default-browser-check", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "about:blank"]
+        # Same fixed-profile dialog controls as the always-on keeper. Other
+        # profiles (including throwaway test Chrome) retain their old behavior.
+        from chrome_keepalive import is_build_profile, prepare_build_profile, BUILD_DIALOG_FLAGS
+        if is_build_profile(self.profile):
+            prepare_build_profile(self.profile)
+            args[-1:-1] = BUILD_DIALOG_FLAGS
         try:
             self.proc = subprocess.Popen(args)
             h = k32.OpenProcess(0x1F0FFF, False, self.proc.pid)

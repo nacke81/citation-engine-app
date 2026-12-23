@@ -42,6 +42,8 @@ jobs:
           python-version: "3.12"
       - name: Compile job
         run: python -m py_compile job/*.py job/playbooks/*.py
+      - name: Fixed build-profile sign-in and Windows passkey dialog controls (offline)
+        run: python tests/build_dialog_controls_test.py
       - name: Golden tests 1-4 on scrubbed fixtures
         run: python tests/golden.py
       - name: Portal writer (SCC + NM allow-list, counts, failure handling)
