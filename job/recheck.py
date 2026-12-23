@@ -933,10 +933,24 @@ def note_for(cmp_):
 ENTRY_RE = re.compile(r"(?i)/(add|add-?business|add-?listing|add_listing|submit|join|register|signup|sign-up|claim|get-listed|thank-?you[^/]*|lookup|listing\.php|create-listing|payment(\.php)?|checkout|submission|dashboard|account|businesses/new)([/?#.]|$)|thankyou|[?&]flow=lookup")
 
 
-def _is_entry_page(url):
+def _is_directory_subdomain(url, directory):
+    """t_d99f99ea: True when the Directory is opted in (listing.SUBDOMAIN_ROOT_LISTINGS) and url's host is a proper, non-www subdomain of it (acme-demo.hub.biz).
+    Some Directories (hub.biz) give each business only its subdomain root, so that root IS the listing, not the bare homepage."""
+    from urllib.parse import urlparse
+    d = (directory or "").strip().lower()
+    h = (urlparse(url).hostname or "").lower()
+    if d not in L.SUBDOMAIN_ROOT_LISTINGS: return False   # opt-in data in listing.py, not a rule for every subdomain
+    if not d or not h or not h.endswith("." + d): return False
+    sub = h[:-(len(d) + 1)]
+    return bool(sub) and sub != "www" and not sub.startswith("www.")
+
+
+def _is_entry_page(url, directory=None):
     from urllib.parse import urlparse
     p = urlparse(url)
-    return (not p.path.strip("/") and not p.query) or bool(ENTRY_RE.search(p.path + ("?" + p.query if p.query else "")))
+    bare = not p.path.strip("/") and not p.query
+    if bare and directory and _is_directory_subdomain(url, directory): bare = False
+    return bare or bool(ENTRY_RE.search(p.path + ("?" + p.query if p.query else "")))
 
 
 def _permalink(row):
@@ -947,7 +961,7 @@ def _permalink(row):
         if pub and L.is_permalink(d, pub): return pub
     for k in ("evidence_url", "listing_url"):   # evidence first; fix-bing keeps its Bing Maps permalink in listing_url, bingplaces.com is not a listing
         u = row.get(k)
-        if u and L.is_permalink(d, u) and not _is_entry_page(u): return u
+        if u and L.is_permalink(d, u) and not _is_entry_page(u, d): return u
     return None
 
 
