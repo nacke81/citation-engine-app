@@ -74,8 +74,10 @@ def cdp_alive(port=PORT, urlopen=urllib.request.urlopen, timeout=2):
 
 # Only the fixed build profile gets these controls. A website login must not
 # sign Chrome itself in, or hand passkey enrollment to Windows Hello on Mike's
-# desktop. WebAuthenticationUseNativeWinApi is verified on Chrome 159: disabling
-# it keeps navigator.credentials.create() in Chrome (no CredentialUIBroker).
+# desktop. Disabling WebAuthenticationUseNativeWinApi keeps
+# navigator.credentials.create() in Chrome (no CredentialUIBroker); live-checked
+# on Chrome 158.0.8127.108. Chrome ignores an unknown feature name silently, so
+# job/webauthn_guard.py re-checks it on every launch (keeper) and alarms.
 BUILD_PROFILE = os.path.join(LOCAL, "citation-engine", "build-profile")
 BUILD_DIALOG_FLAGS = ("--disable-features=WebAuthenticationUseNativeWinApi",)
 
