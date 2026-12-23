@@ -92,7 +92,11 @@ def prepare_build_profile(profile):
         with open(path, encoding="utf-8") as f: prefs = json.load(f)
     except FileNotFoundError:
         prefs = {}
-    prefs.setdefault("signin", {})["allowed"] = False
+    # Chrome copies allowed_on_next_startup into allowed during startup. Set
+    # both, otherwise the live browser silently turns allowed back to true.
+    signin = prefs.setdefault("signin", {})
+    signin["allowed"] = False
+    signin["allowed_on_next_startup"] = False
     os.makedirs(os.path.dirname(path), exist_ok=True)
     # Same directory, atomic replacement. Malformed prefs fail closed; never
     # replace them with an empty profile and lose Directory logins.
