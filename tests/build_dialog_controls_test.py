@@ -30,7 +30,7 @@ class DialogControls(unittest.TestCase):
         path = self.prefs(self.build, {"signin": {"allowed": True, "other": 123}, "profile": {"name": "Directory logins"}})
         KA.prepare_build_profile(self.build)
         with open(path, encoding="utf-8") as f: actual = json.load(f)
-        self.assertEqual(actual, {"signin": {"allowed": False, "other": 123}, "profile": {"name": "Directory logins"}})
+        self.assertEqual(actual, {"signin": {"allowed": False, "allowed_on_next_startup": False, "other": 123}, "profile": {"name": "Directory logins"}})
         self.assertFalse(os.path.exists(path + ".build-dialogs.tmp"))
 
     def test_other_profile_is_byte_untouched(self):
@@ -51,9 +51,12 @@ class DialogControls(unittest.TestCase):
 
     def test_ensure_prepares_before_spawn(self):
         state = {"up": False}
-        path = self.prefs(self.build, {"signin": {"allowed": True}})
+        # A future launch must override a previously enabled next-start setting.
+        path = self.prefs(self.build, {"signin": {"allowed": True, "allowed_on_next_startup": True}})
         def spawn(args, **kw):
-            with open(path, encoding="utf-8") as f: self.assertFalse(json.load(f)["signin"]["allowed"])
+            with open(path, encoding="utf-8") as f: signin = json.load(f)["signin"]
+            self.assertFalse(signin["allowed"])
+            self.assertFalse(signin["allowed_on_next_startup"])
             self.assertIn("--disable-features=WebAuthenticationUseNativeWinApi", args)
             state["up"] = True
         self.assertEqual("restarted", KA.ensure_up(profile=self.build, alive=lambda: state["up"], popen=spawn, sleep=lambda _: None))
