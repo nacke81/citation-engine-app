@@ -170,6 +170,47 @@ class Tick(unittest.TestCase):
         alarm, line, st, _ = self.tick("error")
         self.assertTrue(alarm); self.assertIn("cannot verify", line); self.assertEqual(G.MAX_INCONCLUSIVE, st["errors_in_row"])
 
+    def keeper_tick(self, filer, result="fail", vj=VJ):
+        """Mirror of keeper.guard(): tick, then file/record the card when card_needed()."""
+        alarm, line, st, ran = self.tick(result, vj)
+        if G.card_needed(alarm, st):
+            rc, cid = filer(st)
+            G.record_card(st, rc, cid, path=self.state, now=lambda: self.t[0])
+        return alarm, st
+
+    def test_failed_card_filing_is_retried_until_rc0_then_never_refiled(self):
+        calls, outcomes = [], [(1, ""), (0, "")] + [(0, "t_card01")] * 5   # CLI error, rc0 without id, then success
+        def filer(st): calls.append(st["launch"]); return outcomes[len(calls) - 1]
+        self.keeper_tick(filer)                                  # fresh fail: filing rc=1
+        s = G.load_state(self.state); self.assertEqual((1, None), (s["card_rc"], s.get("card_id")))
+        self.keeper_tick(filer)                                  # sticky tick (not ran): retried, rc0 but no id -> still open
+        self.assertIsNone(G.load_state(self.state).get("card_id"))
+        self.keeper_tick(filer)                                  # third alarming tick: filed
+        self.assertEqual("t_card01", G.load_state(self.state)["card_id"])
+        for _ in range(4): self.assertTrue(self.keeper_tick(filer)[0])   # still alarming every tick ...
+        self.assertEqual(3, len(calls))                          # ... but nothing re-filed after success
+        self.assertEqual(3, G.load_state(self.state)["card_tries"])
+        self.assertEqual(1, len(self.runs))                      # and still only one WebAuthn request on the failed launch
+
+    def test_error_alarm_keeps_card_record_across_rechecks(self):
+        calls = []
+        def filer(st): calls.append(1); return 0, "t_card02"
+        for _ in range(G.MAX_INCONCLUSIVE + 3): self.keeper_tick(filer, "error")
+        self.assertEqual(1, len(calls)); self.assertEqual("t_card02", G.load_state(self.state)["card_id"])
+
+    def test_new_launch_gets_its_own_card(self):
+        calls = []
+        def filer(st): calls.append(st["launch"]); return 0, "t_" + st["launch"][:4]
+        self.keeper_tick(filer); self.keeper_tick(filer)
+        new = dict(VJ, webSocketDebuggerUrl="ws://127.0.0.1:9333/devtools/browser/dddd-3333")
+        self.keeper_tick(filer, vj=new)
+        self.assertEqual(2, len(calls)); self.assertEqual("t_dddd", G.load_state(self.state)["card_id"])
+
+    def test_no_card_without_alarm(self):
+        self.assertFalse(G.card_needed(False, {"result": "fail"}))
+        self.assertFalse(G.card_needed(True, {"result": "fail", "card_id": "t_x"}))
+        self.assertTrue(G.card_needed(True, {"result": "error", "card_rc": 1}))
+
     def test_deferral_retries_without_alarm(self):
         for _ in range(10): self.assertFalse(self.tick("deferred")[0])
         self.assertEqual(10, len(self.runs))
