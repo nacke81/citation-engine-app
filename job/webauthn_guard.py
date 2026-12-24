@@ -227,6 +227,24 @@ def save_state(st, path=STATE_PATH):
     os.replace(tmp, path)
 
 
+CARD_KEYS = ("card_id", "card_rc", "card_at", "card_tries")
+
+
+def card_needed(alarm, st):
+    """File the alarm card on this tick? Yes on EVERY alarming tick (fresh or sticky) until one filing returned rc=0 with
+    a card id. The caller's idempotency key (per version + launch) keeps it to one card even if a 'failed' call landed."""
+    return bool(alarm and st and st.get("result") in ("fail", "error") and not st.get("card_id"))
+
+
+def record_card(st, rc, card_id, path=STATE_PATH, now=time.time):
+    """Store one filing attempt in the state file. card_id is set only on rc=0 with an id; anything else retries next tick."""
+    st["card_tries"] = int(st.get("card_tries") or 0) + 1
+    st["card_rc"], st["card_at"] = rc, now()
+    if rc == 0 and card_id: st["card_id"] = card_id
+    save_state(st, path)
+    return st
+
+
 def due(prev, version_json, now=time.time):
     """Run the full check? Not again for a launch that already failed (no second dialog); yes for a new launch/version,
     after a deferral or error, or when the last full check is older than FULL_EVERY."""
@@ -252,6 +270,8 @@ def tick(port=9333, *, cmd_lookup=None, lease_held=None, state_path=STATE_PATH, 
     same = prev and prev.get("launch") == st["launch"]
     st["errors_in_row"] = ((prev or {}).get("errors_in_row", 0) + 1) if (st["result"] == "error" and same) else (1 if st["result"] == "error" else 0)
     st["full_at"] = st["at"] if st["result"] in ("pass", "fail") else (prev or {}).get("full_at") if same else None
+    if same and prev:   # an error re-check on the same launch keeps the alarm-card record, so the card is not re-filed every tick
+        st.update({k: prev[k] for k in CARD_KEYS if k in prev})
     save_state(st, state_path)
     tag = "Chrome %s launch %s" % (st["version"], st["launch"][:8])
     if st["result"] == "fail":
