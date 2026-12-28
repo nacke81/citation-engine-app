@@ -3,6 +3,7 @@
   G  golden: `--any-state --write` on a created-unlisted row prints `skipped`, the note, `0 rows read; 1 skipped`, zero fetch calls, queue bytes unchanged, exit code 0, one stderr line
   P  parity: the same row with a JSON-LD LocalBusiness telephone reads `match` in a dry run and goes live with full Proof under a plain `--write`; a second `--write` changes nothing
   M  a read row and a skipped row in one report: the summary splits them
+  S  a NAMED terminal-skipped row (t_782528a0) prints as skipped, dry and --write, with and without --any-state; an unnamed sweep stays silent
 """
 import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, io, urllib.request, contextlib
@@ -102,6 +103,29 @@ with contextlib.redirect_stdout(io.StringIO()):
 rep = R.format_report(res)
 check("M --write: needs-human row promoted, created-unlisted row skipped and untouched", rows_by_id()["nm-nh"]["state"] == "live" and rows_by_id()["nm-cu"]["state"] == "created-unlisted" and [r.get("skipped") for r in res] == [None, True], str([(r["row"], r.get("skipped")) for r in res]))
 check("M report: the skipped row prints `skipped` + note, the read row prints `match`", any(l.startswith("nm-cu") and "skipped" in l and "(--any-state --write promotes" in l for l in rep.splitlines()) and any(l.startswith("nm-nh") and "match" in l for l in rep.splitlines()), rep)
+
+# ---- S named terminal-skipped row (t_782528a0): `--row X` surfaces it as skipped; never read, never written ---------------------------------------------
+SK_LINE = "nm-sk  skipped -> skipped  skipped  (terminal skipped state: not read, nothing written)"
+def sk_run(extra, mate=False):
+    write_q([row("nm-sk", "skipped")] + ([row("nm-nh", "needs-human")] if mate else [])); bq = open(QP, "rb").read(); FETCH.clear(); SINK.calls.clear()
+    rc, out, err = cli(["--queue", QP, "--row", "nm-sk"] + extra + ["--no-chrome", "--today", "2026-12-28"])
+    return rc, out, err, bq
+for label, extra in (("dry", []), ("dry --any-state", ["--any-state"]), ("--write", ["--write"]), ("--any-state --write", ["--any-state", "--write"])):
+    rc, out, err, bq = sk_run(extra)
+    ls = out.splitlines()
+    check("S %s: the named skipped row prints its line, verdict `skipped`" % label, len(ls) >= 1 and ls[0].split() == SK_LINE.split() and ls[0].split()[3] == "skipped", out)
+    check("S %s: summary `0 rows read; 1 skipped (not read)`" % label, "0 rows read; 1 skipped (not read); 0 to live" in out, out)
+    check("S %s: output only: fetch=0, sink=0, queue bytes identical, exit 0, no stderr hint" % label, not FETCH and not SINK.calls and open(QP, "rb").read() == bq and rc == 0 and err == "", "%s %s %r" % (FETCH, SINK.calls, err))
+write_q([row("nm-sk", "skipped"), row("nm-nh", "needs-human")]); FETCH.clear()
+rc, out, err = cli(["--queue", QP, "--row", "nm-sk", "--row", "nm-nh", "--any-state", "--no-chrome", "--today", "2026-12-28"])
+check("S mixed named run: `1 rows read; 1 skipped (not read)`, skipped line printed, the needs-human row is read", "1 rows read; 1 skipped (not read)" in out and any(l.startswith("nm-sk") and l.split()[3] == "skipped" for l in out.splitlines()) and any(l.startswith("nm-nh") and "match" in l for l in out.splitlines()), out)
+# control: an UNNAMED sweep still skips terminal rows silently
+write_q([row("nm-sk", "skipped"), row("nm-nh", "needs-human")]); FETCH.clear(); SINK.calls.clear(); bq = open(QP, "rb").read()
+rc, out, err = cli(["--queue", QP, "--no-chrome", "--today", "2026-12-28"])
+check("S control: an unnamed sweep prints no line for the skipped row, counts none", "nm-sk" not in out and "skipped" not in out.replace("skipped (not read)", "") and "0 skipped (not read)" in out, out)
+# a --row naming an id that does not exist still prints nothing (read + skipped = named rows that EXIST)
+write_q([row("nm-sk", "skipped")]); rc, out, err = cli(["--queue", QP, "--row", "nm-nope", "--no-chrome", "--today", "2026-12-28"])
+check("S a named id that does not exist: no line, `0 rows read; 0 skipped`", "nm-nope" not in out and "0 rows read; 0 skipped (not read)" in out, out)
 
 print("%d/%d passed" % (sum(ok), len(ok)))
 sys.exit(0 if all(ok) else 1)

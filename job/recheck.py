@@ -1055,13 +1055,15 @@ def resolve_by_search(directory, page, ident, biz=None):
     return url if (url and kind == "listing" and host(url) == host(directory if "/" in directory else "https://" + directory) and not _is_entry_page(url)) else None
 
 
-def candidates(q, include_live=False, only=None, today=None, any_state=False):
+def candidates(q, include_live=False, only=None, today=None, any_state=False, with_skipped=False):
     import transitions as T
     out = []
     states = WAITING + (("live",) if include_live else ())
     for _key, kind, rows in T._row_lists(q):
         for r in rows:
-            if r.get("state") == Q.SKIPPED: continue   # t_5ddb67a4: terminal, never read, not even by --any-state
+            if r.get("state") == Q.SKIPPED:   # t_5ddb67a4: terminal, never read, not even by --any-state
+                if with_skipped and only and r.get("id") in only: out.append((kind, r))   # t_782528a0: a row the operator NAMED is surfaced (to be reported as skipped, never read); an unnamed sweep stays silent
+                continue
             if (any_state or r.get("state") in states) and r.get("directory") and (not only or r["id"] in only):
                 if W.is_stopped(r):  # hard-block cap (t_fccbb7ef): a STOPPED row is not touched until Mike resets it
                     print("SKIP %s (%s): hard-block STOPPED, waiting on Mike" % (r.get("directory"), r.get("id"))); continue
@@ -1187,10 +1189,12 @@ def _written(queue_path, rid, due):
 def _recheck_rows(q, ident, canonical, plain, chrome, record, db, queue_path, day, write, include_live, only, proof_live, mail=None, backoff_only=False, any_state=False, guard=None):
     results = []
     bw = write or backoff_only   # t_2d15878c: a dry-run batch still moves recheck_due (backoff only, never live); t_bee96b30: it may also PARK a row (-> needs-human) after 3 no-URL backoffs
-    for kind, row in candidates(q, include_live, only, day, any_state):
-        d, rid, before = row["directory"], row["id"], row["state"]
+    for kind, row in candidates(q, include_live, only, day, any_state, with_skipped=True):
+        d, rid, before = row.get("directory"), row["id"], row["state"]
         res = {"row": rid, "directory": d, "url": None, "before": before, "after": before, "verdict": None, "fields": [], "note": None, "error": None}
         results.append(res)
+        if before == Q.SKIPPED:   # t_782528a0: named terminal row: reported as skipped, no read, no write, no backoff, no hint
+            res["note"] = "terminal skipped state: not read, nothing written"; res["skipped"] = True; continue
         parked = bool(any_state and before == "needs-human")   # t_dca17786: a NAMED parked row. Only a `match` may change it (-> live); nothing else is ever written to it
         if any_state and write and not parked:   # --any-state --write is for needs-human rows only: any other named row is not read and not touched
             res["note"] = "--any-state --write promotes needs-human rows only; this row is %s: not read, nothing written" % before; res["skipped"] = True; continue
