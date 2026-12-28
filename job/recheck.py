@@ -1349,7 +1349,7 @@ def format_report(results):
     lines = []
     for r in results:
         f = "; ".join("%s=%s" % (a, b) if isinstance(a, str) and b else str(a) for a, b in [(x if isinstance(x, tuple) else (x, "")) for x in r["fields"]])
-        lines.append("%-26s %-14s -> %-14s %-12s %s%s%s" % (r["row"], r["before"], r["after"], (r["verdict"] or "") + (" (masked)" if r.get("masked") and r["verdict"] == "match" else ""), f, ("  ERR " + r["error"]) if r["error"] else "", ("  NAP[%s]" % r["nap"]) if r.get("nap") else (("  (%s)" % r["note"]) if r.get("note") and r["verdict"] in ("not-public", "rate-limited") else "")))
+        lines.append("%-26s %-14s -> %-14s %-12s %s%s%s" % (r["row"], r["before"], r["after"], ("skipped" if r.get("skipped") else (r["verdict"] or "") + (" (masked)" if r.get("masked") and r["verdict"] == "match" else "")), f, ("  ERR " + r["error"]) if r["error"] else "", ("  NAP[%s]" % r["nap"]) if r.get("nap") else (("  (%s)" % r["note"]) if r.get("note") and (r.get("skipped") or r["verdict"] in ("not-public", "rate-limited")) else "")))
         if "recheck_due" in r:   # t_8d1865a3: old -> new for every backed-off row, and whether the queue file really holds it
             tag = {True: " (written)", False: " (NOT WRITTEN)", None: " (dry run: not stored)"}[r["written"]] if "written" in r else " (dry run: not stored)"
             if r.get("parked"): lines.append("    parked: %s -> needs-human, reason %s (3 no-URL backoffs used)" % (r["before"], r["parked"]))
@@ -1423,7 +1423,10 @@ def main(argv=None, plain=None, chrome=None):
     res = recheck_file(n.queue, write=n.write, include_live=n.include_live, only=set(n.row) if n.row else None, today=n.today, proof_live=n.proof_live, mail=mail, backoff_only=n.backoff_only and not n.write, any_state=n.any_state, store=store, **kw)
     if mail is not None and mail.error: print("MAILBOX NOT READ: %s (rows that need the approval mail were left alone)" % mail.error, file=sys.stderr)
     print(format_report(res))
-    print("%d rows read; %d to live; mode=%s" % (len(res), sum(1 for r in res if r["after"] == "live" and r["before"] != "live"), "WRITE" if n.write else ("dry run + backoff-only" if n.backoff_only else "dry run")))
+    for r in res:   # t_4520feb9: a skipped row says why on stderr too; output only, the exit code is unchanged
+        if r.get("skipped") and r["before"] in WAITING: print("SKIPPED %s: state is %s, not needs-human; --any-state --write never reads it. Rerun without --any-state to recheck it" % (r["row"], r["before"]), file=sys.stderr)
+    nskip = sum(1 for r in res if r.get("skipped"))
+    print("%d rows read; %d skipped (not read); %d to live; mode=%s" % (len(res) - nskip, nskip, sum(1 for r in res if r["after"] == "live" and r["before"] != "live"), "WRITE" if n.write else ("dry run + backoff-only" if n.backoff_only else "dry run")))
     return 1 if any(r["error"] and r["verdict"] != "unreadable" for r in res) else 0
 
 
