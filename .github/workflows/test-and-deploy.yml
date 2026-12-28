@@ -181,6 +181,8 @@ jobs:
         run: python tests/recheck_dryrun_park_test.py
       - name: recheck --any-state --write promotes a NAMED needs-human row on a match only (t_dca17786)
         run: python tests/recheck_promote_test.py
+      - name: recheck never hides a skipped row, summary counts it apart (t_4520feb9)
+        run: python tests/recheck_skipped_visible_test.py
       - name: Park works for any tenant, NM first; tenant lock; --create-row (t_cb7bad04)
         run: python tests/park_any_tenant_test.py
       - name: Directory playbooks, signup-is-the-send carve-out, tenant-aware vault resolver, mutations (t_413687a7)
