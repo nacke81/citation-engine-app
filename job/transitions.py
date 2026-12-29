@@ -361,6 +361,28 @@ def set_nap_check(row_id, nap_check, queue_path=None):
     return row
 
 
+VENDOR_REPLY_KEYS = ("vendor_reply", "vendor_reply_ruled", "vendor_reply_card")
+
+
+def set_vendor_reply(client, row_id, fields, queue_path=None, backup_day=None):
+    """t_827a0998: store the vendor's answer (`vendor_reply`), the mail ids a person has ruled on (`vendor_reply_ruled`) and the alarm-card id on the queue row.
+    Only those three keys, and no state change, no history entry, no portal or Directory write: a reply on the row is a fact about the row, not a transition.
+    The row's own tenant lock applies (an NM row is written only in the NM queue file). backup_day: take a pre-write backup of the queue first (rule and backfill do)."""
+    bad = [k for k in fields if k not in VENDOR_REPLY_KEYS]
+    if bad: raise TransitionRefused("set_vendor_reply writes only %s, got %s" % (", ".join(VENDOR_REPLY_KEYS), ", ".join(bad)))
+    path = queue_path or tenant_of(client)["queue_default"]()
+    _tenant_lock(client, row_id, path)
+    q = _read(path)
+    row = _find(q, row_id)
+    b = backup_before_write(path, backup_day) if backup_day else None
+    for k, v in fields.items():
+        if v is None: row.pop(k, None)
+        else: row[k] = v
+    _write_atomic(path, q)
+    if backup_day: prune_backups(path, keep_path=b)
+    return row
+
+
 def record_proof(row_id, proof, *, client, queue_path=None, today=None, db=None):
     """Proof for a row ALREADY live (backfill, --proof-live). Same validation as the live move; state unchanged; queue row + ce_directory_status. Refuses a non-live row.
     `client` names the business (a TENANTS key) and has NO default (QA D1, t_9bfea9a1: the SCC default let an NM row id overwrite the real SCC status row). The row's own

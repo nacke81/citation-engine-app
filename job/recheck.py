@@ -978,7 +978,7 @@ def _bk(row):
 def mail_scanner(biz, ident):
     """The approval-mail source for a queue's business: its intake file's `mail_reader` key (relay = the relay file) (listings = the shared listings inbox); no key = no mail read.
     The name the scanner looks for is the business's own."""
-    return MS.MailScanner(name=B.biz_ident(ident, biz)["name"], reader=MS.reader_for(biz))   # t_53e7125a: no mail_reader key = reader None = skip with a logged reason, never a default inbox
+    return MS.MailScanner(name=B.biz_ident(ident, biz)["name"], reader=MS.reader_for(biz), log=lambda m: print(m, file=sys.stderr))   # t_827a0998: recheck now reads the mailbox for every waiting row (vendor replies), so its one-line mail notes go to stderr and the report on stdout stays the report   # t_53e7125a: no mail_reader key = reader None = skip with a logged reason, never a default inbox
 
 
 def queue_biz(q):
@@ -1186,6 +1186,30 @@ def _written(queue_path, rid, due):
     except Exception: return False
 
 
+def _vendor_reply_step(row, mail, write, queue_path, res):
+    """t_827a0998: read the business's mail for a Directory answer to our request. A new reply is written onto the row (--write) and files ONE alarm card per mail id; a stored,
+    unruled reply keeps printing until a person rules. Sets res['vendor_reply'] (and res['vendor_reply_stored']: True written, False failed, None dry run). Never raises: mail is never fatal to a recheck."""
+    import vendor_reply as VR
+    stored = VR.unruled_reply(row)
+    rep = None
+    finder = getattr(mail, "find_replies", None) if mail is not None else None
+    try:
+        if finder:
+            reps = finder(row.get("directory"), VR.first_send_date(row))
+            if getattr(mail, "error", None): res["mail_error"] = mail.error   # an unreadable mailbox is not "no reply": the run's stderr line says so too
+            rep = reps[0] if reps else None
+        if rep:
+            out = VR.note_reply(_biz_of(row), row, rep, queue_path if write else None, bool(write and queue_path))
+            if out["reply"] and not out["reply"].get("ruled"):
+                res["vendor_reply"] = out["reply"]; res["vendor_reply_stored"] = out["stored"]
+            return
+    except Exception as e:
+        res["vendor_reply_error"] = (str(e)[:120] or type(e).__name__)
+        if write and rep: res["vendor_reply"] = VR.to_row_reply(rep); res["vendor_reply_stored"] = False
+        if res.get("vendor_reply"): return
+    if stored: res["vendor_reply"] = stored
+
+
 def _recheck_rows(q, ident, canonical, plain, chrome, record, db, queue_path, day, write, include_live, only, proof_live, mail=None, backoff_only=False, any_state=False, guard=None):
     results = []
     bw = write or backoff_only   # t_2d15878c: a dry-run batch still moves recheck_due (backoff only, never live); t_bee96b30: it may also PARK a row (-> needs-human) after 3 no-URL backoffs
@@ -1195,6 +1219,7 @@ def _recheck_rows(q, ident, canonical, plain, chrome, record, db, queue_path, da
         results.append(res)
         if before == Q.SKIPPED:   # t_782528a0: named terminal row: reported as skipped, no read, no write, no backoff, no hint
             res["note"] = "terminal skipped state: not read, nothing written"; res["skipped"] = True; continue
+        if before != "live": _vendor_reply_step(row, mail, write, queue_path, res)   # t_827a0998: the Directory's answer reaches the row before anything else is read
         parked = bool(any_state and before == "needs-human")   # t_dca17786: a NAMED parked row. Only a `match` may change it (-> live); nothing else is ever written to it
         if any_state and write and not parked:   # --any-state --write is for needs-human rows only: any other named row is not read and not touched
             res["note"] = "--any-state --write promotes needs-human rows only; this row is %s: not read, nothing written" % before; res["skipped"] = True; continue
@@ -1353,7 +1378,13 @@ def format_report(results):
     lines = []
     for r in results:
         f = "; ".join("%s=%s" % (a, b) if isinstance(a, str) and b else str(a) for a, b in [(x if isinstance(x, tuple) else (x, "")) for x in r["fields"]])
+        n0 = len(lines)
         lines.append("%-26s %-14s -> %-14s %-12s %s%s%s" % (r["row"], r["before"], r["after"], ("skipped" if r.get("skipped") else (r["verdict"] or "") + (" (masked)" if r.get("masked") and r["verdict"] == "match" else "")), f, ("  ERR " + r["error"]) if r["error"] else "", ("  NAP[%s]" % r["nap"]) if r.get("nap") else (("  (%s)" % r["note"]) if r.get("note") and (r.get("skipped") or r["verdict"] in ("not-public", "rate-limited")) else "")))
+        if r.get("vendor_reply"):   # t_827a0998: a row carrying an unruled Directory reply never prints as plain `submitted`
+            import vendor_reply as VR
+            lines[n0] = lines[n0][:26] + lines[n0][26:].replace(r["before"], "VENDOR REPLIED, needs ruling [%s]" % r["before"], 1)
+            lines.append("    " + VR.describe(r["vendor_reply"]) + ("" if r.get("vendor_reply_stored") is not False else " (NOT WRITTEN)"))
+            lines.append(VR.quoted(r["vendor_reply"]))
         if "recheck_due" in r:   # t_8d1865a3: old -> new for every backed-off row, and whether the queue file really holds it
             tag = {True: " (written)", False: " (NOT WRITTEN)", None: " (dry run: not stored)"}[r["written"]] if "written" in r else " (dry run: not stored)"
             if r.get("parked"): lines.append("    parked: %s -> needs-human, reason %s (3 no-URL backoffs used)" % (r["before"], r["parked"]))

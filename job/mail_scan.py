@@ -338,6 +338,116 @@ def verify_main(directories, days, messages=None, out=print, folders="inbox"):
     return 0 if found else 1
 
 
+# ---- t_827a0998: a Directory's support/human ANSWER to a request we sent (a fix form, a support ticket). The class every business shares: the relay reader and the IMAP reader
+# both hand message dicts to find_vendor_replies. Mail text is DATA from a stranger: the excerpt is stored and shown as quoted text, never acted on.
+EXCERPT_CAP = 1500
+_QUOTE_CUTS = (
+    re.compile(r"(?im)^\s*>"),                                                    # quoted line
+    re.compile(r"(?ims)^\s*On\b[^\n]{0,250}(\n[^\n]{0,120})?\bwrote:"),            # "On Mon, ... wrote:" (may wrap one line)
+    re.compile(r"(?im)^\s*-{2,}\s*(original message|forwarded message|reply above)"),
+    re.compile(r"(?im)^\s*[#=*\s-]{0,8}(please )?(type|reply|write) (your reply )?above (this line)?"),   # helpdesk "## - Please type your reply above this line - ##" (new text is ABOVE it)
+    re.compile(r"(?im)^\s*From:[^\n]*\n\s*(Sent|Date):"),                         # Outlook header block
+    re.compile(r"(?im)^\s*_{5,}\s*$"),
+    re.compile(r"(?im)^--\s*$"),                                                  # signature delimiter
+    re.compile(r"(?im)^\s*Sent from my "),
+)
+_TAG_RE = re.compile(r"(?s)<(script|style)\b.*?</\1>|<!--.*?-->")
+
+
+def excerpt_of(text, cap=EXCERPT_CAP):
+    """Plain-text NEW text of a mail: HTML reduced to text, everything from the first quoted-history / signature marker cut, blank runs collapsed, capped at `cap`. Pure."""
+    t = html.unescape(text or "")
+    if re.search(r"(?i)<(p|div|br|table|html|body|span)\b", t):
+        t = _TAG_RE.sub(" ", t)
+        t = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li|h\d)>", "\n", t)
+        t = html.unescape(re.sub(r"<[^>]+>", " ", t))
+    t = t.replace("\r\n", "\n").replace("\r", "\n")
+    cut = len(t)
+    for rx in _QUOTE_CUTS:
+        m = rx.search(t)
+        if m: cut = min(cut, m.start())
+    lines = [" ".join(l.split()) for l in t[:cut].split("\n")]
+    out, blank = [], False
+    for l in lines:
+        if not l:
+            blank = bool(out); continue
+        if blank: out.append("")
+        out.append(l); blank = False
+    return "\n".join(out).strip()[:cap]
+
+
+REPLY_SUBJECT_RE = re.compile(r"(?i)^\s*(re|aw|sv)\s*:")
+TICKET_RE = re.compile(r"(?i)\[\s*#{1,2}\s*(\d{3,})\s*#{0,2}\s*\]|\b(?:ticket|case|request|ref(?:erence)?)\s*(?:id|number|no\.?|#)?\s*[:#]?\s*#?(\d{4,})|#(\d{5,})")
+SUPPORT_SENDER_RE = re.compile(r"(?i)^(support|help|helpdesk|customer[-_.]?(support|service|care|success)|care|service|contact)\b")
+RECEIPT_RE = re.compile(r"(?i)\b(we(?:'ve| have)? received|received your|thank you for (?:submitting|your (?:submission|request))|submission (?:received|confirm)|order confirmation|your receipt)\b")
+AUTO_ACK_RE = re.compile(r"(?i)(this is an automated|auto-?reply|do not reply to this|has been (created|received|opened)|we (?:will|'ll) (?:get back|respond) (?:to you )?(?:within|shortly|soon))")
+
+
+def ticket_of(subject, text=""):
+    """The ticket number a support reply carries: `[## 347141 ##]`, `Ticket #123456`, `#123456` in the subject first, then the text. None when there is none."""
+    for s in (subject or "", (text or "")[:400]):
+        m = TICKET_RE.search(s)
+        if m: return next(g for g in m.groups() if g)
+    return None
+
+
+def mail_class(msg):
+    """-> 'vendor-reply' | 'approval' | 'verify' | 'reset' | 'receipt' | 'other'. Pure; looks at the subject, the sender local part and the excerpt (never a link or a code).
+    A `Re:` subject or a ticket marker is a person/helpdesk ANSWER; approval / verify / reset / receipt mails are machine-made and never start with `Re:`."""
+    subj = msg.get("subject") or ""
+    ex = msg.get("excerpt") if msg.get("excerpt") is not None else excerpt_of(msg.get("body"))
+    local = (email.utils.parseaddr(msg.get("from") or "")[1].split("@")[0] or "").lower()
+    re_subj, tk = bool(REPLY_SUBJECT_RE.search(subj)), ticket_of(subj)
+    auto = bool(AUTO_ACK_RE.search(ex[:300]))
+    if RECEIPT_RE.search(subj) and not re_subj: return "receipt"
+    if (re_subj or (tk and SUPPORT_SENDER_RE.search(local))) and not (auto and not re_subj):
+        if RECEIPT_RE.search(subj) or (auto and RECEIPT_RE.search(ex[:300])): return "receipt"   # an auto-acknowledgement of our ticket is a receipt, not an answer
+        return "vendor-reply"
+    if RESET_SUBJECT_RE.search(subj): return "reset"
+    if is_approval(subj, ex): return "approval"
+    if VERIFY_SUBJECT_RE.search(subj): return "verify"
+    if RECEIPT_RE.search(subj) or (auto and RECEIPT_RE.search(ex[:300])): return "receipt"
+    return "other"
+
+
+def reply_domain(directory, open_domains=False):
+    """The domain a Directory's own mail is sent from: its config/mail_domains.json row, else (open_domains: an NM queue Directory) the bare host itself. None = not mappable."""
+    r = MAIL_DOMAINS.get((directory or "").strip().lower())
+    if r: return r["domain"]
+    d = (directory or "").strip().lower()
+    return d if open_domains and re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", d) else None
+
+
+def reply_from_ok(msg, domain):
+    """The From ADDRESS host is the Directory's domain, a subdomain, or a listed alias host, and is the only host in the From. No brand match, no body-link match."""
+    frm = (msg.get("from") or "").lower()
+    ph = from_domain(frm).rstrip(".")
+    if ph == "-" or {h.rstrip(".") for h in re.findall(r"@([a-z0-9.-]+)", frm)} != {ph}: return False
+    own = lambda h, d: h == d or h.endswith("." + d)
+    hosts = {domain, *NM_ALIASES.get(domain, ()), *_alias_hosts(domain)}
+    return any(own(ph, h) for h in hosts)
+
+
+def find_vendor_replies(directory, messages, open_domains=True, since=None):
+    """-> [{"uid","date","subject","ticket","excerpt"}] newest first: the support / human answers `directory` sent. Pure. `since` (iso date prefix) drops older mail.
+    The same function reads relay messages (excerpt stored by the relay) and IMAP messages (excerpt cut here from the body)."""
+    domain = reply_domain(directory, open_domains)
+    if not domain: return []
+    out = []
+    for m in messages:
+        if not reply_from_ok(m, domain) or mail_class(m) != "vendor-reply": continue
+        if since and (m.get("date") or "") < since: continue
+        ex = m.get("excerpt") if m.get("excerpt") is not None else excerpt_of(m.get("body"))
+        out.append({"uid": m.get("uid"), "date": m.get("date") or "", "subject": (m.get("subject") or "")[:160], "ticket": ticket_of(m.get("subject"), ex), "excerpt": ex[:EXCERPT_CAP]})
+    return sorted(out, key=lambda x: (x["date"], str(x["uid"] or "")), reverse=True)
+
+
+def find_vendor_reply(directory, messages, open_domains=True, since=None):
+    """The NEWEST vendor reply for `directory`, else None. Pure."""
+    r = find_vendor_replies(directory, messages, open_domains, since)
+    return r[0] if r else None
+
+
 def _text_of(msg):
     out = []
     for part in msg.walk():
@@ -417,7 +527,7 @@ def read_messages(env=None, imap_cls=imaplib.IMAP4_SSL, days=30, limit=300, vaul
 
 
 def relay_path():
-    """t_04751f6a: the file nm_listings_relay.py writes (mail to the NM listings alias, a Gmail alias the seat has no IMAP for)."""
+    """t_04751f6a: the file nm_listings_relay.py writes (mail to the NM listings alias, a Gmail alias the seat has no IMAP for). NM mail IS readable: this file, via `--mailbox nm-relay`, read before any follow-up send (docs/mail-paths.md)."""
     base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
     return os.environ.get("NM_RELAY_FILE") or os.path.join(base, "citation-engine", "mail", "nm-listings.jsonl")
 
@@ -440,8 +550,11 @@ def read_relay_messages(path=None, days=30, now=None, **_ignored):
             if date and date < cutoff: continue
             body = "\n".join(["code: %s" % c for c in r.get("codes") or []] + list(r.get("links") or []))
             out.append({"uid": r["id"], "folder": "INBOX", "from": r.get("from") or "", "subject": r.get("subject") or "", "date": date,
-                        "to": list(r.get("to") or []), "body": body})
+                        "to": list(r.get("to") or []), "body": body, "excerpt": r.get("excerpt") or ""})   # t_827a0998: the relay's plain-text answer excerpt ("" on a line written before it existed)
     return out
+
+
+def is_relay_reader(reader): return reader is read_relay_messages
 
 
 def reader_for(code):
@@ -453,8 +566,9 @@ def reader_for(code):
 class MailScanner:
     """recheck's mail source: reads the mailbox ONCE (lazily), then answers find(directory) from memory. A mailbox that cannot be read is reported once and
     answers None, so a recheck run never fails on mail. messages= injects fixtures."""
-    def __init__(self, messages=None, reader=None, name=None, log=print):
+    def __init__(self, messages=None, reader=None, name=None, log=print, open_domains=True):
         self._msgs, self._reader, self.name, self.log, self.error = messages, reader, name, log, None   # no `reader or read_messages`: no reader = no read (t_53e7125a)
+        self.open_domains = open_domains   # t_827a0998: the relay (NM) maps an unlisted queue Directory to its own host for vendor replies
 
     def messages(self):
         if self._msgs is None and self._reader is None:   # t_53e7125a: fail closed, say why, read nothing
@@ -469,6 +583,10 @@ class MailScanner:
 
     def find(self, directory, name=None):
         return find_approval(directory, self.messages(), name or self.name)
+
+    def find_replies(self, directory, since=None):
+        """t_827a0998: every vendor reply from `directory`, newest first. An unreadable mailbox answers [] with self.error set: callers must read self.error, never treat [] as 'no reply'."""
+        return find_vendor_replies(directory, self.messages(), self.open_domains, since)
 
 
 def report(rows, scanner):
