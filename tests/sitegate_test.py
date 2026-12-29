@@ -159,7 +159,11 @@ def main_out(argv, **kw):
     with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
         rc = R.main(argv, **kw)
     return rc, buf.getvalue(), err.getvalue()
+import mail_scan as _MS
+_real_scanner = R.mail_scanner
+R.mail_scanner = lambda biz, ident: _MS.MailScanner(messages=[], name="x", log=lambda m: None)   # t_827a0998: a live run reads the mailbox for a waiting row; this test has no mailbox, so a readable empty one (replay reads no mail at all)
 rc1, out1, e1 = main_out(["--queue", qp, "--include-live", "--live-sweep-ok", "--today", DAY, "--save-pages", pages], plain=fake_plain, chrome=fake_chrome)
+R.mail_scanner = _real_scanner
 saved = sorted(os.listdir(pages))
 check("S5 live run saved the pages it read", rc1 == 0 and len(saved) >= 5 and any(s.startswith("chrome-") for s in saved), "%s %s" % (rc1, saved))
 check("S5 live run: 1 plain read per row; 1 rendered read per live row that needs it; 2 for the waiting row", sum(s.startswith("plain-") for s in saved) == 4 and sum(s.startswith("chrome-") for s in saved) == 2, str(saved))   # b1: plain page lacks the phone -> rendered route once; c1: plain 403 -> rendered, ONE load (t_0c4ebee8: stability is inside it)

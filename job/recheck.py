@@ -1190,13 +1190,15 @@ def _vendor_reply_step(row, mail, write, queue_path, res):
     """t_827a0998: read the business's mail for a Directory answer to our request. A new reply is written onto the row (--write) and files ONE alarm card per mail id; a stored,
     unruled reply keeps printing until a person rules. Sets res['vendor_reply'] (and res['vendor_reply_stored']: True written, False failed, None dry run). Never raises: mail is never fatal to a recheck."""
     import vendor_reply as VR
+    if not VR.wants_reply(row): return   # t_827a0998 round 2: a row with no send on record asked nothing, a live row is done: no read, no write, no card
     stored = VR.unruled_reply(row)
     rep = None
     finder = getattr(mail, "find_replies", None) if mail is not None else None
     try:
         if finder:
             reps = finder(row.get("directory"), VR.first_send_date(row))
-            if getattr(mail, "error", None): res["mail_error"] = mail.error   # an unreadable mailbox is not "no reply": the run's stderr line says so too
+            why = mail.read_error() if hasattr(mail, "read_error") else getattr(mail, "error", None)   # the same 'was the mailbox read' test the send guard uses
+            if why: res["mail_error"] = why   # an unread mailbox is not "no reply": the report prints MAIL NOT READ (<reason>)
             rep = reps[0] if reps else None
         if rep:
             out = VR.note_reply(_biz_of(row), row, rep, queue_path if write else None, bool(write and queue_path))
@@ -1385,6 +1387,8 @@ def format_report(results):
             lines[n0] = lines[n0][:26] + lines[n0][26:].replace(r["before"], "VENDOR REPLIED, needs ruling [%s]" % r["before"], 1)
             lines.append("    " + VR.describe(r["vendor_reply"]) + ("" if r.get("vendor_reply_stored") is not False else " (NOT WRITTEN)"))
             lines.append(VR.quoted(r["vendor_reply"]))
+        if r.get("mail_error") and r.get("before") != "live":   # t_827a0998 round 2: a waiting row whose mailbox was not read says so on stdout, never reads as "no reply"
+            lines.append("    MAIL NOT READ (%s)" % str(r["mail_error"])[:200])
         if "recheck_due" in r:   # t_8d1865a3: old -> new for every backed-off row, and whether the queue file really holds it
             tag = {True: " (written)", False: " (NOT WRITTEN)", None: " (dry run: not stored)"}[r["written"]] if "written" in r else " (dry run: not stored)"
             if r.get("parked"): lines.append("    parked: %s -> needs-human, reason %s (3 no-URL backoffs used)" % (r["before"], r["parked"]))

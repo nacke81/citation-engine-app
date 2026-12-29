@@ -345,6 +345,7 @@ _QUOTE_CUTS = (
     re.compile(r"(?im)^\s*>"),                                                    # quoted line
     re.compile(r"(?ims)^\s*On\b[^\n]{0,250}(\n[^\n]{0,120})?\bwrote:"),            # "On Mon, ... wrote:" (may wrap one line)
     re.compile(r"(?im)^\s*-{2,}\s*(original message|forwarded message|reply above)"),
+    re.compile(r"(?im)^[ \t]*-{2,}[ \t]*on\b[^\n]{0,250}\bwrote[ \t]*-{2,}"),    # helpdesk (Zoho) \"---- on Mon, 30 Nov 2026 ... <addr> wrote ----\": the real chamberofcommerce mails (t_827a0998 round 2)
     re.compile(r"(?im)^\s*[#=*\s-]{0,8}(please )?(type|reply|write) (your reply )?above (this line)?"),   # helpdesk "## - Please type your reply above this line - ##" (new text is ABOVE it)
     re.compile(r"(?im)^\s*From:[^\n]*\n\s*(Sent|Date):"),                         # Outlook header block
     re.compile(r"(?im)^\s*_{5,}\s*$"),
@@ -557,6 +558,42 @@ def read_relay_messages(path=None, days=30, now=None, **_ignored):
 def is_relay_reader(reader): return reader is read_relay_messages
 
 
+RELAY_FRESH_MINUTES = 15   # the relay cron runs every 2 minutes
+HEARTBEAT_SUFFIX = ".heartbeat.json"
+
+
+def relay_unread_reason(path=None, now=None, max_age_min=RELAY_FRESH_MINUTES):
+    """t_827a0998 round 2: THE one 'was the relay mailbox read' test (the send guard and recheck both call it). None = read. Else a reason that starts `mailbox not read` and names the heartbeat time.
+    The relay counts as read only when the file exists with at least one parseable line AND the relay's own heartbeat (`<file>.heartbeat.json`, written by every successful run, mail or not)
+    has a `last_ok` that is `max_age_min` minutes old or less. An empty, all-corrupt, stale or heartbeat-less file answers 'not read', never 'no reply'."""
+    import json
+    path = path or relay_path()
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    last = None
+    try:
+        with open(path + HEARTBEAT_SUFFIX, encoding="utf-8") as f: last = json.load(f).get("last_ok")
+        last_dt = datetime.datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    except Exception:
+        return "mailbox not read: no usable relay heartbeat (heartbeat: %s), so nobody can say the relay cron is alive" % (last or "none")
+    age = (now - last_dt).total_seconds() / 60.0
+    if age > max_age_min:
+        return "mailbox not read: the relay heartbeat is stale (heartbeat: %s, %d minutes old, limit %d)" % (last, int(age), max_age_min)
+    if age < -max_age_min:
+        return "mailbox not read: the relay heartbeat is dated in the future (heartbeat: %s)" % last
+    try:
+        parsed = 0
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try: r = json.loads(line)
+                except ValueError: continue
+                if isinstance(r, dict) and r.get("id"): parsed += 1; break
+    except OSError as e:
+        return "mailbox not read: the relay file cannot be opened (heartbeat: %s): %s" % (last, type(e).__name__)
+    if not parsed:
+        return "mailbox not read: the relay file holds no readable mail line (empty or corrupt) (heartbeat: %s)" % last
+    return None
+
+
 def reader_for(code):
     """The mail reader a business's intake file names (`mail_reader`), looked up at call time; None when it names none. NEVER a default: a business
     with no key reads no mailbox (t_53e7125a, QA round 2: it used to fall back to the shared listings@ inbox)."""
@@ -583,6 +620,15 @@ class MailScanner:
 
     def find(self, directory, name=None):
         return find_approval(directory, self.messages(), name or self.name)
+
+    def read_error(self):
+        """Why the mailbox was NOT read on this run, else None. The reader's own error, or (relay reader) a missing / stale / empty relay (relay_unread_reason). recheck prints it as MAIL NOT READ."""
+        self.messages()
+        if self.error: return self.error
+        if self._reader is not None and is_relay_reader(self._reader):
+            if not os.path.exists(relay_path()): return "mailbox not read: relay file %s is missing" % os.path.basename(relay_path())
+            return relay_unread_reason()
+        return None
 
     def find_replies(self, directory, since=None):
         """t_827a0998: every vendor reply from `directory`, newest first. An unreadable mailbox answers [] with self.error set: callers must read self.error, never treat [] as 'no reply'."""

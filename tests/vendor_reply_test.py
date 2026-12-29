@@ -40,10 +40,20 @@ QP = os.path.join(WORK, "nm-fix-queue.json")   # the NM tenant lock names the fi
 SUP = "Chamber of Commerce Support <support@chamberofcommerce.com>"
 SUBJ1 = "Re:[## 347141 ##] Fix an Incorrect Business:  ID: 1330049076 - www.chamberofcommerce.com/x"
 SUBJ2 = "Re:[## 353505 ##] Fix an Incorrect Business:  ID: 1330049076 - www.chamberofcommerce.com/x"
-BODY = ("Hello,\n\nFree listings sync from the Google pin. Please change the address on Google first and the listing will follow.\n\n"
-        "Regards,\nSupport Team\n\nOn Tue, Dec 1, 2026 at 9:02 AM <listings@example.test> wrote:\n> Please change the city on our listing.\n> Thank you\n")
-MAIL1 = {"id": "1a2334a346f7e8f1", "from": SUP, "subject": SUBJ1, "received": "2026-12-01T20:27:04Z", "links": ["https://www.chamberofcommerce.com/x"], "codes": [], "excerpt": MS.excerpt_of(BODY)}
-MAIL2 = {"id": "1a2c285016401fee", "from": SUP, "subject": SUBJ2, "received": "2026-12-29T15:57:02Z", "links": ["https://www.chamberofcommerce.com/x"], "codes": [], "excerpt": MS.excerpt_of(BODY)}
+SIGNOFF = "Best Regards,\n\nAgent One\n\nAccount Manager\n\nhttp://www.chamberofcommerce.com/\nP: (888)-Chamber (242-6237)\n\n"
+BODY1 = ("Hello Owner,\n\nAll of our data must match with Google. https://www.google.com/maps/place/?q=place_id:TESTPLACE1\n\n"
+         "All non-premium listings are synced to a Google My Business link. Therefore, the change must be made on Google first in order for it to update on our site.\n\n" + SIGNOFF +
+         "---- on Mon, 30 Nov 2026 20:51:59 -0500 Owner Name<listings@example.test> wrote ----\n\n"
+         "Please correct listing 1330049076-test-biz to: Test Biz, Testville, TN 00000, (000) 000-0000, example.test. Please remove the address 1 Old Rd and the phone (000) 000-0001. No paid upgrade is wanted. Thank you.")
+BODY2 = ("Hello Owner,\n\nServicing area listings pull over the pinned Google coordinates.\n\nAll of our data must match with Google. https://www.google.com/maps/place/Test+Biz/@0.0,0.0,1z\n\n"
+         "All non-premium listings are synced to a Google My Business link. Therefore, the change must be made on Google first in order for it to update on our site.\n\n"
+         "If you have any other issues or questions, you can schedule a consultation with our Director of Membership at the link below. He would be able to answer any questions you may have and steer you in the right direction.\n\n"
+         "https://calendly.com/d/test-only/membership-consultation\n\n" + SIGNOFF +
+         "---- on Tue, 22 Dec 2026 09:40:28 -0500 Owner Name<listings@example.test> wrote ----\n\n"
+         "Listing ID 1330049076 (Test Biz) is still wrong. It shows Oldtown, TN 00001. Please correct it to: Test Biz, Testville, TN 00000, phone (000) 000-0000, website example.test. Please remove any old address or phone number from the listing. Thank you.")
+BODY = BODY1
+MAIL1 = {"id": "1a2334a346f7e8f1", "from": SUP, "subject": SUBJ1, "received": "2026-12-01T20:27:04Z", "links": ["https://www.chamberofcommerce.com/x"], "codes": [], "excerpt": MS.excerpt_of(BODY1)}
+MAIL2 = {"id": "1a2c285016401fee", "from": SUP, "subject": SUBJ2, "received": "2026-12-29T15:57:02Z", "links": ["https://www.chamberofcommerce.com/x"], "codes": [], "excerpt": MS.excerpt_of(BODY2)}
 NEG = [
     ("hubbiz", "Hubbiz <hello@hubbiz.com>", "Reminder to add a logo on your business page"),
     ("loc8", "Loc8NearMe <info@loc8nearme.com>", "Your Business Profile on Loc8NearMe: Why Wait?"),
@@ -52,11 +62,24 @@ NEG = [
     ("designrush", "DesignRush <marketing@designrush.com>", "Is %s Ready to Stand Out" % CLIENT),
 ]
 RECEIPT = ("loc8", "Loc8NearMe <info@loc8nearme.com>", "We Received Your Loc8NearMe Business Submission")
+PITCH = ("Hi Owner,\n\nJust following up - our activation team has a few spots left this week, and I can get %s up and running within 24 hours.\n\n"
+         "The complimentary 60-day spot in Top Web Design Companies In Testland | 2026 is also being held for this week only, so I'd love to lock it in for you. As a reminder, here are the details:\n\n"
+         "* URL: https://www.designrush.com/agency/website-design-development\n* Anchor text: As seen on DesignRush\n\nOnce you confirm the link is live, I'll go ahead and complete the activation on our end.\n\n"
+         "Best,\n\nSales Rep\nLink Building Specialist\n\nDESIGNRUSH<https://www.designrush.com/> | Driving Brand Discovery & Growth" % CLIENT)
+PITCHMAIL = {"id": "1a246ef1aa8cddaf", "from": "Sales Rep <rep@designrush.com>", "subject": "Re: Activate your DesignRush Profile - %s" % CLIENT, "received": "2026-12-05T16:00:01Z", "links": [], "codes": [], "excerpt": MS.excerpt_of(PITCH)}
 def relay_line(i, frm, subj, rec="2026-12-10T12:00:00Z", **kw): return dict({"id": i, "from": frm, "subject": subj, "received": rec, "links": [], "codes": []}, **kw)
 NEGMAILS = [relay_line("n%d" % i, f, s) for i, (_k, f, s) in enumerate(NEG)]
 RECEIPTMAIL = relay_line("rc1", RECEIPT[1], RECEIPT[2])
-def write_relay(lines): open(RELAY, "w", encoding="utf-8").write("".join(json.dumps(l) + "\n" for l in lines))
-NOW = __import__("datetime").datetime(2026, 12, 30, tzinfo=__import__("datetime").timezone.utc)
+import datetime as DT
+def write_hb(minutes_ago=1, path=None, when=None):
+    t = when or (DT.datetime.now(DT.timezone.utc) - DT.timedelta(minutes=minutes_ago))
+    json.dump({"last_ok": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "query": "pinned", "count": 0}, open((path or RELAY) + ".heartbeat.json", "w"))
+def write_relay(lines, hb=1):
+    open(RELAY, "w", encoding="utf-8").write("".join(json.dumps(l) + "\n" for l in lines))
+    if hb is None:
+        if os.path.exists(RELAY + ".heartbeat.json"): os.remove(RELAY + ".heartbeat.json")
+    else: write_hb(hb)
+NOW = DT.datetime(2026, 12, 30, tzinfo=DT.timezone.utc)
 def relay_msgs(): return MS.read_relay_messages(RELAY, days=60, now=NOW)
 
 # ---- C classes -----------------------------------------------------------------------------------------------------------------------------------
@@ -64,7 +87,11 @@ write_relay([MAIL1, MAIL2] + NEGMAILS + [RECEIPTMAIL])
 msgs = relay_msgs()
 reps = MS.find_vendor_replies("chamberofcommerce.com", msgs)
 check("C both chamberofcommerce mails are vendor replies, newest first, tickets 353505 then 347141", [r["ticket"] for r in reps] == ["353505", "347141"] and [r["uid"] for r in reps] == [MAIL2["id"], MAIL1["id"]], str(reps))
-check("C a reply carries id, date, subject, ticket, excerpt (the answer's new text, no quoted history)", reps[1]["date"] == "2026-12-01T20:27" and "Google pin" in reps[1]["excerpt"] and "wrote:" not in reps[1]["excerpt"] and "Please change the city" not in reps[1]["excerpt"], str(reps[1]))
+check("C a reply carries id, date, subject, ticket, excerpt (the answer's new text, no quoted history)", reps[1]["date"] == "2026-12-01T20:27" and "Google first" in reps[1]["excerpt"], str(reps[1]))
+for _rp, _lbl in ((reps[1], "mail 1"), (reps[0], "mail 2")):
+    check("C REAL mail bodies, %s: the helpdesk marker `---- on <date> <name> wrote ----` is cut: none of OUR request text is in the excerpt, it ends at the vendor's signature" % _lbl,
+          "wrote ----" not in _rp["excerpt"] and "Please correct" not in _rp["excerpt"] and "is still wrong" not in _rp["excerpt"] and "Please remove" not in _rp["excerpt"] and _rp["excerpt"].endswith("(888)-Chamber (242-6237)"), repr(_rp["excerpt"][-120:]))
+check("C the stored excerpt of mail 2 keeps the vendor's whole new text (area sentence, Google first, consultation offer)", all(x in reps[0]["excerpt"] for x in ("pinned Google coordinates", "Google first", "consultation")), repr(reps[0]["excerpt"][:200]))
 for k, f, s in NEG:
     m = next(x for x in msgs if x["subject"] == s)
     check("C not a vendor reply: %s" % s[:46], MS.mail_class(m) == "other" and not MS.find_vendor_replies({"hubbiz": "hubbiz.com", "loc8": "loc8nearme.com", "bark": "bark.com", "alignable": "alignable.com", "designrush": "designrush.com"}[k], [m]), MS.mail_class(m))
@@ -87,7 +114,7 @@ HTMLBODY = "<html><body><style>p{}</style><p>Hi,</p><p>We changed it.</p><div>On
 HELP = "Thanks, done.\n\n## - Please type your reply above this line - ##\nTicket history: old stuff"
 OUTLOOK = "Done.\n\nFrom: Me <me@x.test>\nSent: Monday\nTo: you\nSubject: old\n\nold body"
 SIG = "Done.\n-- \nSupport Team\n555"
-cases = {"html": HTMLBODY, "helpdesk": HELP, "outlook": OUTLOOK, "signature": SIG, "plain": BODY, "empty": "", "long": "word " * 600}
+cases = {"html": HTMLBODY, "helpdesk": HELP, "outlook": OUTLOOK, "signature": SIG, "plain": BODY1, "zoho2": BODY2, "empty": "", "long": "word " * 600}
 want = {"html": "Hi,\nWe changed it.", "helpdesk": "Thanks, done.", "outlook": "Done.", "signature": "Done."}
 for k, v in want.items(): check("X excerpt %s: new text only" % k, MS.excerpt_of(cases[k]) == v, repr(MS.excerpt_of(cases[k])))
 check("X excerpt is capped at 1500 chars", len(MS.excerpt_of(cases["long"])) == 1500 and MS.EXCERPT_CAP == 1500, "")
@@ -101,15 +128,15 @@ def gm(mid, frm, subject, text, to=RL.TARGET, labels=None, ms=1796156824000):
     return {"id": mid, "labelIds": labels or ["INBOX"], "internalDate": str(ms), "payload": {"mimeType": "multipart/alternative", "headers": [{"name": "From", "value": frm}, {"name": "To", "value": to}, {"name": "Subject", "value": subject}],
             "parts": [{"mimeType": "text/plain", "body": {"data": enc(text)}}, {"mimeType": "text/html", "body": {"data": enc("<p>%s</p>" % text)}}]}}
 hosts = {"chamberofcommerce.com", "hubbiz.com", "loc8nearme.com", "designrush.com", "designrush.co"}
-r1 = RL.record(gm("a1", SUP, SUBJ1, BODY), hosts)
-check("Y relay: a mail from a Directory's host keeps a plain-text excerpt, quoted history cut", r1["excerpt"] == MS.excerpt_of(BODY) and "wrote" not in r1["excerpt"], str(r1))
+r1 = RL.record(gm("a1", SUP, SUBJ1, BODY1), hosts)
+check("Y relay: a mail from a Directory's host keeps a plain-text excerpt, quoted history cut (the real marker `---- on ... wrote ----` too)", r1["excerpt"] == MS.excerpt_of(BODY1) and "wrote" not in r1["excerpt"] and "Please correct" not in r1["excerpt"], str(r1))
 r2 = RL.record(gm("a2", "Hubbiz <hello@hubbiz.com>", "Reminder to add a logo", "Add a logo. Unsubscribe here"), hosts)
 check("Y relay: a mapped sender's marketing mail also keeps an excerpt (sender maps to a Directory)", "excerpt" in r2, str(r2))
 r3 = RL.record(gm("a3", "Bark <noreply@bark.com>", "Today's 10 closest leads", "10 leads"), hosts)
 check("Y relay: unmapped marketing mail keeps today's six keys exactly", sorted(r3) == ["codes", "from", "id", "links", "received", "subject"], str(sorted(r3)))
 r4 = RL.record(gm("a4", "Someone <help@other.example>", "Re: your request", "ok"), hosts)
 check("Y relay: a Re: subject from an unmapped sender keeps an excerpt", "excerpt" in r4, "")
-check("Y relay: the old call shape (no hosts) writes no excerpt", "excerpt" not in RL.record(gm("a5", SUP, SUBJ1, BODY)), "")
+check("Y relay: the old call shape (no hosts) writes no excerpt", "excerpt" not in RL.record(gm("a5", SUP, SUBJ1, BODY1)), "")
 for q in (("to:" + RL.TARGET + " OR from:x@y.test"), "from:support@chamberofcommerce.com", ("to:" + RL.TARGET + " in:inbox"), ("to:" + RL.TARGET + " label:foo")):
     try: RL.check_query(q); refused = False
     except RL.QueryRefused: refused = True
@@ -119,7 +146,7 @@ GOG = []
 def fake_gog(argv):
     GOG.append(argv)
     if argv[4] == "search": return {"threads": [{"id": "t1"}]}
-    return {"thread": {"messages": [gm("1a2334a346f7e8f1", SUP, SUBJ1, BODY), gm("n0", "Bark <noreply@bark.com>", "Today's 10 closest leads", "10 leads")]}}
+    return {"thread": {"messages": [gm("1a2334a346f7e8f1", SUP, SUBJ1, BODY1), gm("n0", "Bark <noreply@bark.com>", "Today's 10 closest leads", "10 leads")]}}
 EP = os.path.join(WORK, "enrich.jsonl")
 old_lines = [MAIL1_old := {k: v for k, v in MAIL1.items() if k != "excerpt"}, relay_line("n0", "Bark <noreply@bark.com>", "Today's 10 closest leads")]
 open(EP, "w", encoding="utf-8").write("not json at all\n" + "".join(json.dumps(l) + "\n" for l in old_lines))
@@ -128,13 +155,13 @@ buf = io.StringIO()
 rc_ = RL.main(["--enrich", "--out", EP], gog=fake_gog, out=lambda s: buf.write(s + "\n"))
 after = open(EP, encoding="utf-8").read().split("\n")
 check("Y --enrich: exit 0, one line enriched, the backup exists with the old bytes", rc_ == 0 and "1 line(s) got an excerpt" in buf.getvalue() and open(EP + ".bak-t_827a0998", encoding="utf-8").read() == before, buf.getvalue())
-check("Y --enrich: the junk line and the marketing line are untouched; the reply line gained only `excerpt`", after[0] == "not json at all" and json.loads(after[1]) == dict(MAIL1_old, excerpt=MS.excerpt_of(BODY)) and json.loads(after[2]) == old_lines[1], str(after[:3]))
+check("Y --enrich: the junk line and the marketing line are untouched; the reply line gained only `excerpt`", after[0] == "not json at all" and json.loads(after[1]) == dict(MAIL1_old, excerpt=MS.excerpt_of(BODY1)) and json.loads(after[2]) == old_lines[1], str(after[:3]))
 check("Y --enrich: only the two read verbs were ever built, query is the 60d pinned one", all(a[:4] == ["gog", "-a", RL.ACCOUNT, "gmail"] and a[4] in ("search", "thread") for a in GOG) and "newer_than:60d" in GOG[0][5], str(GOG[0]))
 
 # ---- I IMAP-shaped messages ----------------------------------------------------------------------------------------------------------------------
-IMAP = [{"uid": 4412, "folder": "INBOX", "from": SUP, "subject": SUBJ1, "date": "2026-12-01T20:27", "to": ["listings@example.test"], "body": BODY}]
+IMAP = [{"uid": 4412, "folder": "INBOX", "from": SUP, "subject": SUBJ1, "date": "2026-12-01T20:27", "to": ["listings@example.test"], "body": BODY1}]
 ri = MS.find_vendor_reply("chamberofcommerce.com", IMAP)
-check("I an IMAP-shaped message (full body, no stored excerpt) goes through the same function: ticket + excerpt cut from the body", ri and ri["ticket"] == "347141" and ri["excerpt"] == MS.excerpt_of(BODY) and ri["uid"] == 4412, str(ri))
+check("I an IMAP-shaped message (full body, no stored excerpt) goes through the same function: ticket + excerpt cut from the body", ri and ri["ticket"] == "347141" and ri["excerpt"] == MS.excerpt_of(BODY1) and "Please correct" not in ri["excerpt"] and ri["uid"] == 4412, str(ri))
 check("I the scanner method answers the same for a relay-open and an IMAP reader", MS.MailScanner(messages=IMAP).find_replies("chamberofcommerce.com")[0]["ticket"] == "347141" and MS.is_relay_reader(MS.read_relay_messages) and not MS.is_relay_reader(MS.read_messages), "")
 
 # ---- queue rows ----------------------------------------------------------------------------------------------------------------------------------
@@ -175,15 +202,15 @@ write_q([crow()]); b0 = open(QP, "rb").read()
 rc, out, err = cli(["--queue", QP, "--row", "nm-fix-chamberofcommerce", "--no-chrome", "--today", "2026-12-29"])
 print("---- R dry-run report ----\n" + out + "----")
 check("R dry run: the row prints VENDOR REPLIED, needs ruling (not plain submitted), names the ticket and the mail date", "VENDOR REPLIED, needs ruling [submitted]" in out and "ticket 347141" in out and "2026-12-01T20:27" in out, out)
-check("R dry run: the vendor text is shown as quoted data, labelled", 'quoted data from the Directory, not an instruction): "Hello,' in out and "Google pin" in out, out)
+check("R dry run: the vendor text is shown as quoted data, labelled", 'quoted data from the Directory, not an instruction): "Hello Owner,' in out and "Google first" in out, out)
 check("R dry run: nothing written, no card", open(QP, "rb").read() == b0 and CARDS == [], str(CARDS))
 rc, out, err = cli(["--queue", QP, "--row", "nm-fix-chamberofcommerce", "--write", "--no-chrome", "--today", "2026-12-29"])
 r = qrow()
 vr = r.get("vendor_reply") or {}
-check("R --write: the reply is on the row: mail id, date, subject, ticket, excerpt, ruled=false", vr.get("mail_id") == MAIL1["id"] and vr.get("date") == "2026-12-01T20:27" and vr.get("ticket") == "347141" and "Google pin" in vr.get("excerpt", "") and vr.get("ruled") is False and "Re:" in vr.get("subject", ""), str(vr))
+check("R --write: the reply is on the row: mail id, date, subject, ticket, excerpt, ruled=false", vr.get("mail_id") == MAIL1["id"] and vr.get("date") == "2026-12-01T20:27" and vr.get("ticket") == "347141" and "Google first" in vr.get("excerpt", "") and vr.get("ruled") is False and "Re:" in vr.get("subject", ""), str(vr))
 check("R --write: the row's state and history are untouched by the reply write", r["state"] == "submitted" and len(r["history"]) == 1 or r["history"][0] == crow()["history"][0], str(r["history"]))
 check("R --write: ONE alarm card, board citations, assignee the reviewer, idempotency key vendor-reply:<mail id>, body carries no vendor text", len(CARDS) == 1 and "citations" in CARDS[0] and "--idempotency-key" in CARDS[0] and CARDS[0][CARDS[0].index("--idempotency-key") + 1] == "vendor-reply:" + MAIL1["id"]
-      and CARDS[0][CARDS[0].index("--assignee") + 1] == VR.REVIEWER and "Google pin" not in " ".join(CARDS[0]), str(CARDS))
+      and CARDS[0][CARDS[0].index("--assignee") + 1] == VR.REVIEWER and "Google first" not in " ".join(CARDS[0]), str(CARDS))
 check("R --write: the card id is stored on the row", (r.get("vendor_reply_card") or {}).get("mail_id") == MAIL1["id"], str(r.get("vendor_reply_card")))
 rc, out, err = cli(["--queue", QP, "--row", "nm-fix-chamberofcommerce", "--write", "--no-chrome", "--today", "2026-12-29"])
 check("R a second recheck of the same mail files no second card and keeps the row bytes", len(CARDS) == 1 and "VENDOR REPLIED" in out, str(len(CARDS)))
@@ -200,7 +227,7 @@ v = VR.check_send(row_sub)
 check("G after mail 1 a follow-up send for nm-fix-chamberofcommerce is REFUSED and the reason names ticket 347141 and the mail date", not v["allowed"] and any("347141" in x and "2026-12-01" in x for x in v["reasons"]), str(v))
 try: VR.require_send_allowed(row_sub); raised = None
 except VR.SendRefused as e: raised = str(e)
-check("G require_send_allowed raises SendRefused naming ticket 347141, the mail date and the row; never the vendor text", raised and "347141" in raised and "2026-12-01T20:27" in raised and "nm-fix-chamberofcommerce" in raised and "Google pin" not in raised, str(raised))
+check("G require_send_allowed raises SendRefused naming ticket 347141, the mail date and the row; never the vendor text", raised and "347141" in raised and "2026-12-01T20:27" in raised and "nm-fix-chamberofcommerce" in raised and "Google first" not in raised, str(raised))
 stored_row = crow(vendor_reply={"mail_id": MAIL1["id"], "date": "2026-12-01T20:27", "subject": SUBJ1, "ticket": "347141", "excerpt": "x", "ruled": False})
 v = VR.check_send(stored_row, messages=[])
 check("G (a) a row that carries an unruled reply refuses even when the fresh read finds nothing", not v["allowed"] and "347141" in v["reasons"][0], str(v))
@@ -236,11 +263,23 @@ buf = io.StringIO()
 bad = VR.main(["--rule", "nm-fix-chamberofcommerce", "--card", "oops", "--note", "read it, parked the row", "--queue", QP], out=buf.write)
 bad2 = VR.main(["--rule", "nm-fix-chamberofcommerce", "--card", "t_76ce8d3c", "--note", "short", "--queue", QP], out=buf.write)
 check("G a ruling needs a real card id and a note", bad == 2 and bad2 == 2 and "ruled" not in qrow().get("vendor_reply", {}) or qrow()["vendor_reply"]["ruled"] is False, "")
-rc = VR.main(["--rule", "nm-fix-chamberofcommerce", "--card", "t_76ce8d3c", "--note", "read both; Google first, row parked by the submitter card", "--queue", QP], out=buf.write)
+buf = io.StringIO()
+rc = VR.main(["--rule", "nm-fix-chamberofcommerce", "--card", "t_76ce8d3c", "--note", "read mail 1; Google first, row parked by the submitter card", "--queue", QP], out=lambda s_: buf.write(s_ + "\n"))
 r = qrow()
-check("G --rule: both mail ids are ruled, the reply is marked ruled with the card, state untouched, a backup exists", rc == 0 and set(r["vendor_reply_ruled"]) == {MAIL1["id"], MAIL2["id"]} and r["vendor_reply"]["ruled"] is True and r["vendor_reply"]["ruled_by_card"] == "t_76ce8d3c" and r["state"] == "submitted"
-      and any(f.startswith("nm-fix-queue.json.bak-nm-") for f in os.listdir(WORK)), str(r.get("vendor_reply_ruled")))
-check("G after the ruling the pre-send command exits 0", VR.main(["--check", "nm-fix-chamberofcommerce", "--queue", QP], out=buf.write) == 0, buf.getvalue())
+check("G --rule rules the reply the row CARRIES (mail 1) and NOT the newer mail 2: prints NEWER REPLY NOT RULED naming ticket 353505 and exits 3; state untouched, a backup exists",
+      rc == 3 and set(r["vendor_reply_ruled"]) == {MAIL1["id"]} and r["vendor_reply"]["ruled"] is True and r["vendor_reply"]["ruled_by_card"] == "t_76ce8d3c" and r["state"] == "submitted"
+      and "NEWER REPLY NOT RULED" in buf.getvalue() and "353505" in buf.getvalue() and any(f.startswith("nm-fix-queue.json.bak-nm-") for f in os.listdir(WORK)), buf.getvalue())
+buf = io.StringIO()
+rc = VR.main(["--check", "nm-fix-chamberofcommerce", "--queue", QP], out=lambda s_: buf.write(s_ + "\n"))
+check("G after that ruling the follow-up check STILL refuses (exit 3) and names the newer ticket 353505, not the ruled 347141", rc == 3 and "353505" in buf.getvalue() and "347141" not in buf.getvalue(), buf.getvalue())
+write_q([crow(vendor_reply=dict(VR.to_row_reply({"uid": MAIL2["id"], "date": "2026-12-29T15:57", "subject": SUBJ2, "ticket": "353505", "excerpt": "x"})))])
+buf = io.StringIO()
+rc = VR.main(["--rule", "nm-fix-chamberofcommerce", "--card", "t_76ce8d3c", "--note", "read mail 2; same answer, Google first", "--queue", QP], out=lambda s_: buf.write(s_ + "\n"))
+r = qrow()
+check("G ruling the NEWEST reply (mail 2) rules mail 1 too (it is older): exit 0, both ids ruled, state untouched", rc == 0 and set(r["vendor_reply_ruled"]) == {MAIL1["id"], MAIL2["id"]} and r["state"] == "submitted" and "NEWER" not in buf.getvalue(), buf.getvalue())
+check("G after the full ruling the pre-send command exits 0", VR.main(["--check", "nm-fix-chamberofcommerce", "--queue", QP], out=lambda s_: None) == 0, "")
+write_q([crow()]); buf = io.StringIO()
+check("G --rule on a row that carries no reply is refused (nothing was read): exit 2", VR.main(["--rule", "nm-fix-chamberofcommerce", "--card", "t_76ce8d3c", "--note", "nothing read at all here", "--queue", QP], out=buf.write) == 2 and "vendor_reply" not in qrow(), "")
 write_q([crow()]); buf = io.StringIO()
 rc = VR.main(["--check", "nm-fix-chamberofcommerce", "--queue", QP], out=buf.write)
 check("G the pre-send command exits 3 and prints the refusal with the ticket and date", rc == 3 and "REFUSED" in buf.getvalue() and "ticket 353505" in buf.getvalue() and "ticket 347141" in buf.getvalue(), buf.getvalue())
@@ -288,6 +327,155 @@ os.environ["NM_RELAY_FILE"] = RELAY
 write_relay(NEGMAILS)
 what, msg = run_entry(crow())
 check("E a second send over a readable mailbox with no reply reaches the browser connect", what == "browser", "%s %s" % (what, msg))
+
+# ---- N a dead, empty or stale relay is NOT "no reply" (round 2, fix 2) ----------------------------------------------------------------------------
+def second_send_verdict(): return VR.check_send(crow())
+def first_send_verdict(): return VR.check_send(crow(state="queued", history=[]))
+def named(v, *words): return (not v["allowed"]) and any(all(w in x for w in words) for x in v["reasons"])
+HB_FILE = RELAY + ".heartbeat.json"
+
+open(RELAY, "w").close(); write_hb(1)   # A1: a 0-byte file under a fresh heartbeat
+v = second_send_verdict()
+check("N A1 an EMPTY relay file: a second send is REFUSED, the refusal says `mailbox not read` and names the heartbeat time", named(v, "mailbox not read", "heartbeat: 20"), str(v))
+check("N A1 ...and a first send is still allowed, mailbox never opened", first_send_verdict()["allowed"], "")
+open(RELAY, "w").write("not json\n{broken\n[1,2]\n\n"); write_hb(1)   # A2: every line corrupt
+v = second_send_verdict()
+check("N A2 an ALL-CORRUPT relay file: a second send is REFUSED (mailbox not read)", named(v, "mailbox not read"), str(v))
+check("N A2 ...first send allowed", first_send_verdict()["allowed"], "")
+old = relay_line("old1", "Bark <noreply@bark.com>", "Today's 10 closest leads", rec=(DT.datetime.now(DT.timezone.utc) - DT.timedelta(days=200)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+write_relay([old], hb=40 * 24 * 60)   # A3: the newest line is 200 days old and the relay last ran 40 days ago
+v = second_send_verdict()
+check("N A3 a STALE relay (newest line 200 days old, last_ok 40 days old): a second send is REFUSED, the refusal says it is stale and names the heartbeat", named(v, "mailbox not read", "stale", "heartbeat: 20"), str(v))
+check("N A3 ...first send allowed", first_send_verdict()["allowed"], "")
+write_relay([old], hb=None)
+v = second_send_verdict()
+check("N A4 a relay file with NO heartbeat file at all: a second send is REFUSED (nobody can say the cron is alive)", named(v, "mailbox not read", "heartbeat: none"), str(v))
+check("N A4 ...first send allowed", first_send_verdict()["allowed"], "")
+open(HB_FILE, "w").write("{not json")
+check("N A5 a corrupt heartbeat file: REFUSED", named(second_send_verdict(), "mailbox not read"), "")
+write_relay([old], hb=-30)
+check("N A6 a heartbeat dated 30 minutes in the FUTURE is not fresh: REFUSED", named(second_send_verdict(), "mailbox not read", "future"), "")
+write_relay([old] + NEGMAILS, hb=1)
+check("N A7 a fresh heartbeat + a readable file with no reply: a second send is ALLOWED (the one state that reads as 'no reply')", second_send_verdict()["allowed"], str(second_send_verdict()))
+T0 = DT.datetime(2026, 12, 30, 12, 0, 0, tzinfo=DT.timezone.utc)
+write_hb(path=RELAY, when=T0)
+inside, outside, edge = T0 + DT.timedelta(minutes=14, seconds=59), T0 + DT.timedelta(minutes=15, seconds=1), T0 + DT.timedelta(minutes=15)
+check("N B 14:59 after last_ok is read; exactly 15:00 is read; 15:01 is NOT read", MS.relay_unread_reason(RELAY, now=inside) is None and MS.relay_unread_reason(RELAY, now=edge) is None and (MS.relay_unread_reason(RELAY, now=outside) or "").startswith("mailbox not read"), str(MS.relay_unread_reason(RELAY, now=outside)))
+check("N B the window is 15 minutes", MS.RELAY_FRESH_MINUTES == 15, "")
+write_relay([MAIL1] + NEGMAILS, hb=40)   # a 40-minute-old heartbeat: the guard refuses a second send over mail that WOULD have been a reply, naming the heartbeat
+v = second_send_verdict()
+check("N a second send over a stale relay that holds mail 1 is refused for the unread mailbox AND the reply is not what lets it through", named(v, "mailbox not read"), str(v))
+
+# ---- H the relay script's heartbeat and its gap rule --------------------------------------------------------------------------------------------
+HBO = os.path.join(WORK, "hb-relay.jsonl"); HBF = HBO + ".heartbeat.json"
+SEEN = []
+def gog_none(argv):
+    SEEN.append(argv); return {"threads": []} if argv[4] == "search" else {}
+def gog_dead(argv): raise RuntimeError("gog down")
+def run_relay(args, gog, now):
+    b = io.StringIO(); e = io.StringIO()
+    with contextlib.redirect_stderr(e): rc_ = RL.main(args + ["--out", HBO], gog=gog, out=lambda s_: b.write(s_ + "\n"), now=now)
+    return rc_, b.getvalue()
+for p_ in (HBO, HBF):
+    if os.path.exists(p_): os.remove(p_)
+rc_, _o = run_relay([], gog_none, T0)
+hb = json.load(open(HBF))
+check("H a successful run with NO mail still writes the heartbeat: last_ok (UTC), the pinned query, the message count", rc_ == 0 and hb["last_ok"] == "2026-12-30T12:00:00Z" and hb["count"] == 0 and hb["query"] == RL.DEFAULT_QUERY, str(hb))
+before_hb = open(HBF).read()
+rc_, _o = run_relay(["--dry"], gog_none, T0 + DT.timedelta(minutes=5))
+check("H --dry does not touch the heartbeat", rc_ == 0 and open(HBF).read() == before_hb, "")
+rc_, _o = run_relay(["--enrich"], gog_none, T0 + DT.timedelta(minutes=5))
+check("H --enrich does not touch the heartbeat", rc_ == 0 and open(HBF).read() == before_hb, "")
+rc_, _o = run_relay([], gog_dead, T0 + DT.timedelta(minutes=5))
+check("H a FAILED run (gog down) exits 2 and does not touch the heartbeat", rc_ == 2 and open(HBF).read() == before_hb, "")
+rc_, _o = run_relay(["--query", "to:" + RL.TARGET + " OR from:x@y.test"], gog_none, T0 + DT.timedelta(minutes=5))
+check("H a REFUSED query exits 2, nothing is read, the heartbeat is untouched", rc_ == 2 and open(HBF).read() == before_hb, "")
+SEEN.clear(); run_relay([], gog_none, T0 + DT.timedelta(minutes=23 * 60))
+check("H gap rule: a last_ok 23 hours old keeps the 2-day window and the 30-thread cap", "newer_than:2d" in SEEN[0][5] and "--max=30" in SEEN[0], str(SEEN[0]))
+for p_ in (HBO, HBF):
+    if os.path.exists(p_): os.remove(p_)
+write_hb(path=HBO, when=T0)
+SEEN.clear(); rc_, _o = run_relay([], gog_none, T0 + DT.timedelta(days=3))
+check("H gap rule: a last_ok 3 days old widens the window to 3 + 2 = 5 days and lifts the thread cap (500), still the pinned query", rc_ == 0 and "newer_than:5d" in SEEN[0][5] and "--max=500" in SEEN[0] and SEEN[0][5].startswith("to:" + RL.TARGET), str(SEEN[0]))
+write_hb(path=HBO, when=T0)
+SEEN.clear(); run_relay([], gog_none, T0 + DT.timedelta(days=100))
+check("H gap rule: the window is capped at 60 days", "newer_than:60d" in SEEN[0][5], str(SEEN[0]))
+check("H gap rule: the widened query still passes the pinned-query check", RL.check_query(SEEN[0][5]) == SEEN[0][5], "")
+check("H the repo's own relay copy and mail_scan agree on the heartbeat file name and the 15-minute window", RL.HEARTBEAT_SUFFIX == MS.HEARTBEAT_SUFFIX, "")
+
+# ---- M recheck prints MAIL NOT READ for a waiting row whose mailbox was not read -----------------------------------------------------------------
+write_q([crow()]); write_relay([MAIL1] + NEGMAILS, hb=60)
+rc, out, err = cli(["--queue", QP, "--row", "nm-fix-chamberofcommerce", "--no-chrome", "--today", "2026-12-29"])
+check("M a waiting row whose relay heartbeat is stale prints `MAIL NOT READ (mailbox not read: ... heartbeat ...)` on stdout", "MAIL NOT READ (mailbox not read" in out and "heartbeat: 20" in out, out)
+os.remove(RELAY)
+rc, out, err = cli(["--queue", QP, "--row", "nm-fix-chamberofcommerce", "--no-chrome", "--today", "2026-12-29"])
+check("M a MISSING relay file prints MAIL NOT READ too (it used to set no error at all)", "MAIL NOT READ" in out and "missing" in out, out)
+write_relay([MAIL1] + NEGMAILS, hb=1)
+rc, out, err = cli(["--queue", QP, "--row", "nm-fix-chamberofcommerce", "--no-chrome", "--today", "2026-12-29"])
+check("M a fresh relay prints no MAIL NOT READ", "MAIL NOT READ" not in out and "VENDOR REPLIED" in out, out)
+
+# ---- D rows that never asked, rows that are done (round 2, fix 5): the DesignRush sales pitch --------------------------------------------------
+write_relay([PITCHMAIL] + NEGMAILS)
+check("D the real DesignRush pitch is a `Re:` from the Directory's host, so the CLASS says vendor-reply (the row rule, not the class, keeps it off)", [r["uid"] for r in MS.find_vendor_replies("designrush.com", relay_msgs())] == [PITCHMAIL["id"]], "")
+live_row = crow(id="nm-create-designrush", directory="designrush.com", state="live", history=[{"at": "2026-11-20", "from": "submitted", "to": "live"}], kind="create")
+never_row = crow(id="nm-create-designrush2", directory="designrush.com", state="queued", history=[], kind="create")
+check("D wants_reply: a live row no, a never-sent row no, a submitted row with a send on record yes", [VR.wants_reply(live_row), VR.wants_reply(never_row), VR.wants_reply(crow(directory="designrush.com"))] == [False, False, True], "")
+write_q([live_row, never_row]); b0 = open(QP, "rb").read(); n_cards = len(CARDS)
+VR._card_runner = fake_runner; os.environ.pop("CE_NO_CARDS", None)
+mail_ = R.mail_scanner("NM", IDENT)
+for rw in (live_row, never_row):
+    res_ = {}; R._vendor_reply_step(rw, mail_, True, QP, res_)
+    check("D %s (%s): recheck --write writes nothing and files no card for the pitch" % (rw["id"], rw["state"]), "vendor_reply" not in res_ and open(QP, "rb").read() == b0 and len(CARDS) == n_cards, str(res_))
+os.environ["CE_NO_CARDS"] = "1"; VR._card_runner = None
+buf = io.StringIO()
+VR.main(["--backfill", "--client", "NM", "--queue", QP, "--days", "60", "--write"], out=lambda s_: buf.write(s_ + "\n"))
+check("D backfill --write over the pitch: no row matched, no row written, file bytes unchanged", "0 row(s) matched, 0 written" in buf.getvalue() and open(QP, "rb").read() == b0, buf.getvalue())
+sent_row = crow(id="nm-fix-designrush", directory="designrush.com", state="submitted", history=[{"at": "2026-11-20", "from": "queued", "to": "submitted"}])
+write_q([sent_row]); buf = io.StringIO()
+VR.main(["--backfill", "--client", "NM", "--queue", QP, "--days", "60"], out=lambda s_: buf.write(s_ + "\n"))
+check("D (control) the same mail on a row that DID send and is waiting IS listed: the ruling narrows by row, the guard on a second send is unchanged", "nm-fix-designrush" in buf.getvalue(), buf.getvalue())
+
+# ---- K the hand-form entrypoint: job/capsolver_solve.py --row (the 12/22 form went through here) ----------------------------------------------
+import capsolver_solve as CS
+SOLVES = []; SLOG = os.path.join(WORK, "solves.jsonl")
+def solve_runner(cmd, **k):
+    SOLVES.append(cmd); return type("P", (), {"stdout": json.dumps({"ok": True, "solution": {"gRecaptchaResponse": "tok"}})})()
+def cs(row_id):
+    b = io.StringIO(); e = io.StringIO()
+    with contextlib.redirect_stderr(e): rc_ = CS.main(["--row", row_id, "--kind", "recaptcha-v2", "--url", "https://www.chamberofcommerce.com/x", "--sitekey", "6LdTestKeyOnly0123456789abcdef"], runner=solve_runner, log_path=SLOG, out=b, queue_path=QP)
+    return rc_, b.getvalue(), e.getvalue()
+def solve_lines(): return len(open(SLOG).read().splitlines()) if os.path.exists(SLOG) else 0
+write_relay([MAIL1] + NEGMAILS); write_q([crow()])
+rc_, o_, e_ = cs("nm-fix-chamberofcommerce")
+check("K after mail 1, capsolver_solve --row nm-fix-chamberofcommerce is REFUSED (exit 3, one JSON line), the reason names ticket 347141, the runner is never called, no solve-log line", rc_ == 3 and json.loads(o_)["ok"] is False and "347141" in json.loads(o_)["reason"] and SOLVES == [] and solve_lines() == 0, o_)
+os.remove(RELAY)
+rc_, o_, e_ = cs("nm-fix-chamberofcommerce")
+check("K an unread mailbox + a second send is REFUSED (no solve, no log line)", rc_ == 3 and "could not be read" in json.loads(o_)["reason"] and SOLVES == [] and solve_lines() == 0, o_)
+write_q([crow(id="nm-fix-new", state="queued", history=[])])
+rc_, o_, e_ = cs("nm-fix-new")
+check("K a FIRST send (queued row, unreadable mailbox) solves: runner called once, one solve-log line", rc_ == 0 and json.loads(o_)["ok"] is True and len(SOLVES) == 1 and solve_lines() == 1, o_)
+rc_, o_, e_ = cs("nm-fix-ghost")
+check("K a row id found in no queue has no send on record: allowed, with one note on stderr", rc_ == 0 and len(SOLVES) == 2 and e_.count("note:") == 1, e_)
+write_relay(NEGMAILS); write_q([crow()])
+rc_, o_, e_ = cs("nm-fix-chamberofcommerce")
+check("K a second send over a readable mailbox with no reply solves", rc_ == 0 and len(SOLVES) == 3, o_)
+write_q([crow(vendor_reply=dict(VR.to_row_reply({"uid": MAIL1["id"], "date": "2026-12-01T20:27", "subject": SUBJ1, "ticket": "347141", "excerpt": "x"})))]); n_s = len(SOLVES)
+rc_, o_, e_ = cs("nm-fix-chamberofcommerce")
+check("K a row that CARRIES an unruled reply is refused even when the fresh read finds nothing", rc_ == 3 and len(SOLVES) == n_s and "347141" in json.loads(o_)["reason"], o_)
+open(QP, "w").write("{broken"); n_s = len(SOLVES)
+rc_, o_, e_ = cs("nm-fix-chamberofcommerce")
+check("K a queue file that exists but cannot be read is REFUSED (fail closed)", rc_ == 3 and len(SOLVES) == n_s and "cannot be read" in json.loads(o_)["reason"], o_)
+write_q([crow()]); write_relay([MAIL1] + NEGMAILS, hb=40); n_s = len(SOLVES)
+rc_, o_, e_ = cs("nm-fix-chamberofcommerce")
+check("K a stale relay heartbeat + a second send is REFUSED at this entrypoint too", rc_ == 3 and len(SOLVES) == n_s and "mailbox not read" in json.loads(o_)["reason"], o_)
+
+# ---- E2 the send entrypoint over a stale relay -------------------------------------------------------------------------------------------------
+write_relay(NEGMAILS, hb=40)
+what, msg = run_entry(crow())
+check("E the entrypoint refuses a second send when the relay heartbeat is stale, naming the heartbeat", what == "exit" and "mailbox not read" in msg and "heartbeat: 20" in msg, "%s %s" % (what, msg))
+what, msg = run_entry(crow(state="queued", history=[]))
+check("E ...and a first send is let through on the same stale relay", what == "browser", "%s %s" % (what, msg))
+write_relay(NEGMAILS)
 
 print("\n%d/%d checks passed" % (sum(ok), len(ok)))
 sys.exit(0 if all(ok) else 1)

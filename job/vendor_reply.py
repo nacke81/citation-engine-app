@@ -95,7 +95,10 @@ def read_mail(row, reader=None, days=GUARD_DAYS):
     rd = reader or MS.reader_for(biz)
     if rd is None: return None, "no mail_reader configured for %s" % biz, None
     try:
-        if MS.is_relay_reader(rd) and not os.path.exists(MS.relay_path()): return None, "relay file %s is missing" % os.path.basename(MS.relay_path()), rd
+        if MS.is_relay_reader(rd):
+            if not os.path.exists(MS.relay_path()): return None, "mailbox not read: relay file %s is missing" % os.path.basename(MS.relay_path()), rd
+            why = MS.relay_unread_reason()   # the ONE 'was the relay read' test, shared with recheck: missing/stale heartbeat, empty or all-corrupt file = not read
+            if why: return None, why, rd
         return rd(days=days), None, rd
     except TypeError:
         try: return rd(), None, rd   # a reader that takes no days (a test double)
@@ -181,21 +184,27 @@ def note_reply(client, row, reply, queue_path, write, card=file_card, now=None):
 
 
 def rule(client, row, card_id, note, queue_path, reader=None, day=None):
-    """A person has read the reply and ruled. Marks the stored reply and every reply the mailbox holds now as ruled. Needs a card id and a note."""
+    """A person has read the reply and ruled. Rules the reply the row CARRIES and every reply dated at or before it. A newer reply (one the row never carried, so nobody read it) stays unruled:
+    -> fields written, plus fields['newer'] = [replies still unruled, newest first]. The caller prints NEWER REPLY NOT RULED and exits 3. Needs a card id, a note and a reply on the row."""
     import transitions as T
     if not (isinstance(card_id, str) and re.fullmatch(r"t_[0-9a-f]{6,}", card_id)): raise SendRefused("--card must be a Kanban card id like t_76ce8d3c, got %r" % (card_id,))
     if not (note or "").strip() or len(note.strip()) < 10: raise SendRefused("--note must say what was decided (10+ characters)")
-    ids = set(_ruled_ids(row))
     vr = row.get("vendor_reply")
-    if isinstance(vr, dict) and vr.get("mail_id") is not None: ids.add(str(vr["mail_id"]))
+    if not (isinstance(vr, dict) and vr.get("mail_id") is not None):
+        raise SendRefused("row %s carries no vendor reply, so there is nothing a person has read: run recheck --write first so the reply is stored, then read it and rule" % row.get("id"))
+    ids = set(_ruled_ids(row)); ids.add(str(vr["mail_id"]))
+    ref = str(vr.get("date") or "")
+    newer = []
     msgs, err, _ = read_mail(row, reader)
     if not err:
-        ids |= {str(r["uid"]) for r in MS.find_vendor_replies(row.get("directory"), msgs or [], True, first_send_date(row))}
-    fields = {"vendor_reply_ruled": sorted(ids)}
-    if isinstance(vr, dict):
-        fields["vendor_reply"] = dict(vr, ruled=True, ruled_by_card=card_id, ruling=note.strip()[:300], ruled_at=(day or datetime.date.today().isoformat()))
+        for r in MS.find_vendor_replies(row.get("directory"), msgs or [], True, first_send_date(row)):
+            if str(r["uid"]) in ids: continue
+            if (r["date"] or "") <= ref: ids.add(str(r["uid"]))
+            else: newer.append(r)
+    fields = {"vendor_reply_ruled": sorted(ids),
+              "vendor_reply": dict(vr, ruled=True, ruled_by_card=card_id, ruling=note.strip()[:300], ruled_at=(day or datetime.date.today().isoformat()))}
     T.set_vendor_reply(client, row["id"], fields, queue_path=queue_path, backup_day=day or datetime.date.today().isoformat())
-    return fields
+    return dict(fields, newer=newer)
 
 
 def row_lines(row_id, reply):
@@ -205,7 +214,13 @@ def row_lines(row_id, reply):
 
 def backfill(rows, messages, days=60, now=None):
     """-> [(row, [replies newest first])] pure: the new class over `messages` for each queue row. rows: queue row dicts."""
-    return [(row, MS.find_vendor_replies(row.get("directory"), messages, True, first_send_date(row))) for row in rows]
+    return [(row, MS.find_vendor_replies(row.get("directory"), messages, True, first_send_date(row)) if wants_reply(row) else []) for row in rows]
+
+
+def wants_reply(row):
+    """A reply is written onto a row only when the row asked something and is still waiting: a send on record and not `live`. A bare `Re:` on a never-sent row answers nothing (the DesignRush sales pitch);
+    a live row is done. (The send guard itself is unchanged: a second send on ANY row still reads the mailbox fresh.)"""
+    return row.get("state") != "live" and prior_sends(row) > 0
 
 
 def _find_row(q, row_id):
@@ -247,20 +262,24 @@ def main(argv=None, out=print):
     try: f = rule(client, row, n.card, n.note, path)
     except SendRefused as e:
         print("REFUSED: %s" % e, file=sys.stderr); return 2
-    out("ruled: row %s, %d mail id(s) cleared by %s" % (rid, len(f["vendor_reply_ruled"]), n.card)); return 0
+    out("ruled: row %s, %d mail id(s) cleared by %s" % (rid, len(f["vendor_reply_ruled"]), n.card))
+    if f["newer"]:
+        for r in f["newer"]: out("NEWER REPLY NOT RULED: %s (read it, then rule again)" % describe(r))
+        return 3
+    return 0
 
 
 def _backfill_main(client, q, path, n, out):
     import transitions as T
-    MS._OPEN_DOMAINS = True
     try:
         rd = MS.reader_for(client)
         if rd is None: print("no mail_reader for %s" % client, file=sys.stderr); return 2
+        if MS.is_relay_reader(rd):
+            why = MS.relay_unread_reason() if os.path.exists(MS.relay_path()) else "mailbox not read: relay file is missing"
+            if why: print("MAILBOX NOT READ: %s" % why, file=sys.stderr); return 2
         msgs = rd(days=n.days)
     except Exception as e:
         print("MAILBOX NOT READ: %s: %s" % (type(e).__name__, str(e)[:100]), file=sys.stderr); return 2
-    finally:
-        MS._OPEN_DOMAINS = False
     rows = [r for _k, _kind, lst in T._row_lists(q) for r in lst if isinstance(r, dict) and r.get("id")]
     rows = [r for r in rows if Q.biz_of(r) == client]
     out("%-28s | %-16s | %-60s | %s" % ("row", "mail date", "subject (scrubbed)", "class"))

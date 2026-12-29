@@ -113,6 +113,7 @@ QUOTE_CUTS = (
     re.compile(r"(?im)^\s*>"),
     re.compile(r"(?ims)^\s*On\b[^\n]{0,250}(\n[^\n]{0,120})?\bwrote:"),
     re.compile(r"(?im)^\s*-{2,}\s*(original message|forwarded message|reply above)"),
+    re.compile(r"(?im)^[ \t]*-{2,}[ \t]*on\b[^\n]{0,250}\bwrote[ \t]*-{2,}"),
     re.compile(r"(?im)^\s*[#=*\s-]{0,8}(please )?(type|reply|write) (your reply )?above (this line)?"),
     re.compile(r"(?im)^\s*From:[^\n]*\n\s*(Sent|Date):"),
     re.compile(r"(?im)^\s*_{5,}\s*$"),
@@ -296,7 +297,47 @@ def mask_digits(s):
     return re.sub(r"\d{4,8}", "####", re.sub(r"(?i)(https?://|www\.)\S+", "", s))
 
 
-def main(argv=None, gog=run_gog, out=print):
+# ---- t_827a0998 round 2: a heartbeat on every successful run, mail or not. The engine reads the mailbox as "read" only while `last_ok` is fresh (job/mail_scan.py relay_unread_reason),
+# so a dead cron, an empty file or a stale file can never answer "no reply". Not written on --dry, --enrich or a failed run.
+HEARTBEAT_SUFFIX = ".heartbeat.json"
+GAP_HOURS = 24
+GAP_CAP_DAYS = 60
+
+
+def heartbeat_path(path):
+    return path + HEARTBEAT_SUFFIX
+
+
+def read_last_ok(path):
+    """The previous heartbeat's last_ok as an aware UTC datetime, else None (no file, unparseable)."""
+    try:
+        with open(heartbeat_path(path), encoding="utf-8") as f:
+            return datetime.datetime.strptime(json.load(f)["last_ok"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    except Exception:
+        return None
+
+
+def write_heartbeat(path, query, count, now=None):
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = heartbeat_path(path) + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"last_ok": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "query": query, "count": count}, f)
+    os.replace(tmp, heartbeat_path(path))
+
+
+def gap_window(query, last_ok, now):
+    """-> (query, max_threads). After a gap of more than GAP_HOURS since the last good run, widen the window to the gap in days plus 2 (cap 60) and lift the thread cap,
+    so mail that arrived while the relay was down is not lost behind a fresh heartbeat. Only the pinned newer_than token changes."""
+    if last_ok is None or (now - last_ok) <= datetime.timedelta(hours=GAP_HOURS):
+        return query, 30
+    days = min(GAP_CAP_DAYS, -(-int((now - last_ok).total_seconds()) // 86400) + 2)   # whole days of the gap, rounded up, plus 2
+    toks = [("newer_than:%dd" % days) if t.startswith("newer_than:") else t for t in query.split()]
+    if not any(t.startswith("newer_than:") for t in toks): toks.append("newer_than:%dd" % days)
+    return " ".join(toks), 500
+
+
+def main(argv=None, gog=run_gog, out=print, now=None):
     import argparse
     a = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     a.add_argument("--dry", action="store_true")
@@ -306,15 +347,19 @@ def main(argv=None, gog=run_gog, out=print):
     n = a.parse_args(argv)
     if n.enrich and n.query == DEFAULT_QUERY:
         n.query = "to:%s in:anywhere newer_than:60d" % TARGET
+    path = n.out or default_out()
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    query, cap = n.query, (500 if n.enrich else 30)   # the cron's 2-day window reads 30 threads; the 60-day backfill needs them all
+    if not (n.enrich or n.dry) and n.query == DEFAULT_QUERY:
+        query, cap = gap_window(n.query, read_last_ok(path), now)
     try:
-        recs, skipped = collect(n.query, gog, max_threads=(500 if n.enrich else 30))   # the cron's 2-day window reads 30 threads; the 60-day backfill needs them all
+        recs, skipped = collect(query, gog, max_threads=cap)
     except QueryRefused as e:
         print("REFUSED: %s" % e, file=sys.stderr)
         return 2
     except Exception as e:
         print("RELAY FAILED: %s: %s" % (type(e).__name__, str(e)[:200]), file=sys.stderr)
         return 2
-    path = n.out or default_out()
     if n.dry:
         out("nm-listings relay DRY: query=%r account=%s to-listings messages=%d dropped=%d (writes nothing)" % (check_query(n.query), ACCOUNT, len(recs), skipped))
         for r in recs:
@@ -325,6 +370,7 @@ def main(argv=None, gog=run_gog, out=print):
         out("nm-listings relay ENRICH: %d line(s) got an excerpt (%d message(s) read, %d dropped) -> %s" % (k, len(recs), skipped, path))
         return 0
     new = append_new(path, recs)
+    write_heartbeat(path, query, len(recs), now)   # after the read and the append both succeeded
     if new:
         out("nm-listings relay: %d new message(s) -> %s" % (len(new), path))
     return 0
