@@ -8,6 +8,7 @@ Two processes serialise on an O_EXCL lock file; the gap slot is claimed inside t
 Reads only. Never touches a Directory itself.
 """
 import datetime, json, os, time
+import re as _re_mod
 import businesses as BZ
 
 GAP_S = 60
@@ -90,11 +91,14 @@ class SiteGuard:
 
     def _day(self, t): return datetime.datetime.fromtimestamp(t).date().isoformat()
 
-    def reserve(self, domain, key=None):
+    def reserve(self, domain, key=None, route=None):
+        """route: "plain" | "chrome" | None. A wall seen on the plain route cools only the plain route (and a caller that names no route); the Chrome route stays open (t_1e47883f)."""
         with _Lock(self.path):
             led = self._load(); t = self.now(); e = led.setdefault(domain, {})
             if e.get("cooldown_until", 0) > t:
-                return {"ok": False, "why": "cooldown until %s after a wall" % datetime.datetime.fromtimestamp(e["cooldown_until"]).strftime("%Y-%m-%d %H:%M")}
+                return {"ok": False, "scope": "all", "why": "cooldown until %s after a wall" % datetime.datetime.fromtimestamp(e["cooldown_until"]).strftime("%Y-%m-%d %H:%M")}
+            if e.get("cooldown_plain_until", 0) > t and route != "chrome":
+                return {"ok": False, "scope": "plain", "why": "cooldown until %s after a wall on the plain route" % datetime.datetime.fromtimestamp(e["cooldown_plain_until"]).strftime("%Y-%m-%d %H:%M")}
             if key and self._mine.get(domain) == key and e.get("last_key") == key and t - e.get("last", 0) < SAME_READ_S:
                 return {"ok": True, "waited": 0.0, "same_read": True}
             today = self._day(t)
@@ -111,17 +115,29 @@ class SiteGuard:
         _append("site-reads.jsonl", {"at": datetime.datetime.fromtimestamp(slot).isoformat(timespec="seconds"), "domain": domain, "waited_s": round(waited, 1), "read": n + 1}, self.logs)
         return {"ok": True, "waited": waited}
 
-    def wall(self, domain, reason, url=None, row=None):
-        """Cooldown to the next local midnight; one line in site-walls.jsonl (not again while the cooldown already stands)."""
+    def wall(self, domain, reason, url=None, row=None, route=None):
+        """Cooldown to the next local 00:05; one line in site-walls.jsonl (not again while a cooldown that covers it already stands).
+        Scope "plain" (cooldown_plain_until) only for a wall seen on route "plain" that is not a quota page and not a 429; every other wall is scope "all" (cooldown_until)."""
+        scope = wall_scope(route, reason)
+        key = "cooldown_until" if scope == "all" else "cooldown_plain_until"
         with _Lock(self.path):
             led = self._load(); t = self.now(); e = led.setdefault(domain, {})
-            if e.get("cooldown_until", 0) > t: return False
+            if e.get("cooldown_until", 0) > t: return False   # an all-routes cooldown covers every wall
+            if scope == "plain" and e.get("cooldown_plain_until", 0) > t: return False
             nxt = datetime.datetime.combine(datetime.datetime.fromtimestamp(t).date() + datetime.timedelta(days=1), datetime.time(0, 5))
-            e["cooldown_until"] = nxt.timestamp()
+            e[key] = nxt.timestamp()
             self._save(led)
         _append("site-walls.jsonl", {"at": datetime.datetime.fromtimestamp(t).isoformat(timespec="seconds"), "domain": domain, "reason": reason, "url": (url or "")[:200], "row": row,
-                                     "cooldown_until": nxt.isoformat(timespec="minutes")}, self.logs)
+                                     "cooldown_until": nxt.isoformat(timespec="minutes"), "route": route, "scope": scope}, self.logs)
         return True
+
+
+_NOT_PLAIN_SCOPE = _re_mod.compile(r"(?i)quota|\b429\b")
+
+
+def wall_scope(route, reason):
+    """"plain" only for a wall seen on route "plain" whose reason is not a quota page and not an HTTP 429; "all" for everything else (Chrome, no route, quota, 429)."""
+    return "plain" if route == "plain" and not _NOT_PLAIN_SCOPE.search(reason or "") else "all"
 
 
 def wall_counts(days=7, logs=None, today=None):
@@ -163,22 +179,22 @@ def fetch_wall(r):
 def guard_fetchers(core, guard):
     """Route core.HttpFetcher.fetch and core.ChromeFetcher.fetch through ONE SiteGuard. A refused read (cooldown / cap) is a Result with err "site-guard: ...", which discovery's classify() calls blocked -> couldnt_check, never absent. Returns an undo()."""
     undo = []
-    def wrap(cls):
+    def wrap(cls, route):
         orig = cls.fetch
         def f(self, url, label=""):
             dom = domain_of(url)
             if not dom or (getattr(self, "block", None) and self.block in url): return orig(self, url, label)   # blocked-on-purpose is no read
-            g = guard.reserve(dom, key=url)
+            g = guard.reserve(dom, key=url, route=route)
             if not g["ok"]: return core.Result(None, url, "", [], "site-guard: " + g["why"])
             r = orig(self, url, label)
             w = fetch_wall(r)
             if w:
-                guard.wall(dom, w, url=getattr(r, "url", url), row=label or None)
+                guard.wall(dom, w, url=getattr(r, "url", url), row=label or None, route=route)
                 r.err = r.err or ("site-guard: " + w)   # classify() -> blocked
             return r
         cls.fetch = f
         undo.append(lambda: setattr(cls, "fetch", orig))
-    wrap(core.HttpFetcher); wrap(core.ChromeFetcher)
+    wrap(core.HttpFetcher, "plain"); wrap(core.ChromeFetcher, "chrome")   # t_1e47883f: a Cloudflare page on the plain GET must not close the Chrome route
     return lambda: [u() for u in undo]
 
 
@@ -235,13 +251,13 @@ def map_wall(res):
 def guard_mapnap(lookup, guard):
     """Wrap mapnap.lookup(ctx, rec, d, b, kind, q, caption, tag, ...) with the SiteGuard (the map boxes drive their own Chrome page). A refused read, or a result that is a captcha / block page (cooldown + one site-walls.jsonl line), returns a not-verified result: couldnt, never noresult."""
     def f(ctx, rec, d, b, kind, q, caption, tag, *a, **k):
-        g = guard.reserve(d, key=tag)
+        g = guard.reserve(d, key=tag, route="chrome")   # the map boxes drive a Chrome page
         if not g["ok"]:
             return {"text": "", "url": "", "shot": "", "note": "site-guard: " + g["why"], "verified": False, "results": 0, "links": []}
         r = lookup(ctx, rec, d, b, kind, q, caption, tag, *a, **k)
         w = map_wall(r)
         if w:
-            guard.wall(d, w, url=r.get("url"), row=b)
+            guard.wall(d, w, url=r.get("url"), row=b, route="chrome")
             r = dict(r, verified=False, results=0, note=(r.get("note") or "") + ";site-guard: " + w)
         return r
     return f

@@ -57,8 +57,9 @@ MASKED_PHONE_RE = re.compile(r"\*{2,}|reveal phone|show phone|click to (call|vie
 
 
 class Page:
-    def __init__(self, status, url, text, links=None, err=None, html=None, limited=None, unstable=None):
+    def __init__(self, status, url, text, links=None, err=None, html=None, limited=None, unstable=None, limited_scope=None):
         self.status, self.url, self.text, self.links, self.err, self.html = status, url, text or "", links or [], err, html
+        self.limited_scope = limited_scope   # t_1e47883f: "plain" = only the plain route is cooled (Chrome may still be read); "all" = every route
         self.unstable = unstable   # t_0c4ebee8: the per-poll NAP verdicts when the rendered read never settled (never live)
         self.limited = limited   # t_e34fc55c: why the site guard refused / the page is a quota or wall (rate-limited verdict)
 
@@ -92,13 +93,13 @@ def guarded(fn, guard, route):
     """Wrap a reader (url -> Page) with the per-domain guard: gap / cap / cooldown before the read, quota detection after it. A refused read is a limited Page, nothing fetched."""
     def read(url, *a, **k):
         dom = SG.domain_of(url)
-        g = guard.reserve(dom, key=url) if dom else {"ok": True}
-        if not g["ok"]: return Page(0, url, "", err="site guard: " + g["why"], limited=g["why"])
+        g = guard.reserve(dom, key=url, route=route) if dom else {"ok": True}
+        if not g["ok"]: return Page(0, url, "", err="site guard: " + g["why"], limited=g["why"], limited_scope=g.get("scope", "all"))
         pg = fn(url, *a, **k)
         q = quota_reason(pg)
         if q:
-            guard.wall(dom, q, url=pg.url)
-            pg.limited = q
+            guard.wall(dom, q, url=pg.url, route=route)
+            pg.limited = q; pg.limited_scope = "all"   # a quota page closes every route
         return pg
     return read
 
@@ -118,7 +119,7 @@ class PageStore:
     def saving(self, fn, route):
         def read(url, *a, **k):
             pg = fn(url, *a, **k)
-            d = {"url": url, "status": pg.status, "final": pg.url, "text": pg.text, "links": pg.links, "err": pg.err, "html": pg.html, "limited": getattr(pg, "limited", None), "unstable": getattr(pg, "unstable", None)}
+            d = {"url": url, "status": pg.status, "final": pg.url, "text": pg.text, "links": pg.links, "err": pg.err, "html": pg.html, "limited": getattr(pg, "limited", None), "limited_scope": getattr(pg, "limited_scope", None), "unstable": getattr(pg, "unstable", None)}
             with open(self._path(route, url), "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, sort_keys=True)
             return pg
         return read
@@ -150,7 +151,7 @@ class PageStore:
                 if not os.path.exists(p2): return Page(0, url, "", err="replay: no saved page", limited=None)
                 p = p2
             d = json.load(open(p, encoding="utf-8"))
-            return Page(d["status"], d["final"], d["text"], d["links"], d["err"], d["html"], d.get("limited"), d.get("unstable"))
+            return Page(d["status"], d["final"], d["text"], d["links"], d["err"], d["html"], d.get("limited"), d.get("unstable"), limited_scope=d.get("limited_scope"))   # t_1e47883f: no key (saved before the scope existed) = a limited page is final
         return read
 
 
@@ -334,7 +335,9 @@ def get_page(url, plain=None, chrome=None, canonical=None):
     if osm_node_id(url):   # the API tags ARE the public listing; the map page has no text, so no plain/Chrome fallback
         return osm_fetch(url), "osm"
     page = (plain or plain_fetch)(url)
-    if getattr(page, "limited", None) or quota_reason(page): return page, "plain"   # t_e34fc55c: a quota page or a guard refusal is final: no second route to the same site
+    if getattr(page, "limited", None) and getattr(page, "limited_scope", None) == "plain" and not quota_reason(page):   # t_1e47883f: the guard cooled ONLY the plain route: the Chrome route is its own read
+        return (chrome(url), "chrome") if chrome is not None else (page, "plain")
+    if getattr(page, "limited", None) or quota_reason(page): return page, "plain"   # t_e34fc55c: a quota page or a guard refusal (scope all) is final: no second route to the same site
     if not walled(page) and (canonical is None or chrome is None or compare(page.text, canonical, getattr(page, "html", None))["verdict"] == "match"):
         if canonical is None or read_block(page.text, canonical): return page, "plain"
     if chrome is None:
@@ -1127,12 +1130,12 @@ def final_url(url, page):
     return url if (a.path.rstrip("/"), a.query) == (b.path.rstrip("/"), b.query) else f
 
 
-def _limited(page, guard, rid, res, why=None):
+def _limited(page, guard, rid, res, why=None, route=None):
     """t_e34fc55c: True (and res filled) when `page` is a quota / wall page or the guard refused the read. One cooldown + one log line per wall; no row change."""
     why = why or getattr(page, "limited", None) or wall_reason(page)
     if not why: return False
     if guard is not None and not getattr(page, "limited", None):   # a guard refusal / quota hit already has its cooldown; a fresh Cloudflare wall starts one
-        guard.wall(SG.domain_of(res.get("url") or page.url), why, url=page.url, row=rid)
+        guard.wall(SG.domain_of(res.get("url") or page.url), why, url=page.url, row=rid, route=route if route in ("plain", "chrome") else None)   # t_1e47883f: the route that produced this final page; none when unknown
     res["verdict"] = "rate-limited"; res["note"] = "rate-limited: " + why + " (read stopped, nothing written)"; res["error"] = None
     return True
 
@@ -1229,7 +1232,7 @@ def _recheck_rows(q, ident, canonical, plain, chrome, record, db, queue_path, da
             url = _permalink(row)
             if url is None and d == "bbb.org":
                 sp, _how = get_page(_bbb_search_url(ident, **_bk(row)), plain, chrome)
-                if _limited(sp, guard, rid, res): continue
+                if _limited(sp, guard, rid, res, route=_how): continue
                 url = resolve_bbb(sp, ident, **_bk(row))
                 if url:
                     note = "weekly recheck: found the BBB profile URL"
@@ -1243,7 +1246,7 @@ def _recheck_rows(q, ident, canonical, plain, chrome, record, db, queue_path, da
                 su = search_url_for(d, ident, **_bk(row))
                 if su:
                     sp, _how = get_page(su, plain, chrome)
-                    if _limited(sp, guard, rid, res): continue
+                    if _limited(sp, guard, rid, res, route=_how): continue
                     url = resolve_by_search(d, sp, ident, **_bk(row))
                     searched_ok = not url and not walled(sp) and not sp.err and (sp.status or 0) < 400   # a readable search page with no card for us: not public
                     res["search"] = search_log(su, sp, _how, url)   # t_bbc32230: what search ran and what it got (no page text)
@@ -1267,7 +1270,7 @@ def _recheck_rows(q, ident, canonical, plain, chrome, record, db, queue_path, da
             res["url"] = url
             page, how, cmp_ = read_listing(url, plain, chrome, canonical, confirm=(before != "live"))   # t_03a74bae: the one read + verdict path for dry run and --write
             if cmp_["verdict"] == "rate-limited":   # t_e34fc55c: a quota / wall page. Nothing is written, the row is not demoted, the domain cools down
-                _limited(page, guard, rid, res, why=cmp_.get("why")); continue
+                _limited(page, guard, rid, res, why=cmp_.get("why"), route=how); continue
             res["verdict"] = cmp_["verdict"]; res["fields"] = cmp_["wrong"] or cmp_["gaps"]; res["via"] = how; res["nap"] = cmp_.get("nap"); res["masked"] = bool(cmp_.get("masked"))
             if cmp_["verdict"] == "unreadable":
                 why = not_public(page, how)

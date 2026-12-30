@@ -25,7 +25,7 @@ def classify(status, text, html):
 
 def guarded_goto(pg, guard, d, url, timeout=40000):
     """t_f5d80477: reserve the per-domain slot (gap, daily cap, cooldown) BEFORE the page load. -> (status, refused_reason). A refused read loads nothing."""
-    g = guard.reserve(d, key=url)
+    g = guard.reserve(d, key=url, route="chrome")   # t_1e47883f: build Chrome page
     if not g["ok"]: return None, g["why"]
     r = pg.goto(url, timeout=timeout, wait_until="domcontentloaded")
     return (r.status if r else None), None
@@ -54,7 +54,7 @@ def main(out, guard=None):
                 except Exception as e:
                     text, html, err = "", "", type(e).__name__
                 if not err and classify(status, text, html) == "challenge":
-                    guard.wall(d, "build_proof challenge page", url=url)   # one cooldown + one site-walls.jsonl line
+                    guard.wall(d, "build_proof challenge page", url=url, route="chrome")   # one cooldown + one site-walls.jsonl line
                 shot = os.path.join(out, "%s-%s.png" % (d.split(".")[0], kind))
                 try: pg.screenshot(path=shot)
                 except Exception: shot = None

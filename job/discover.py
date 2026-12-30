@@ -70,7 +70,7 @@ def own_search_box(ctx, rec, d, b, tag):
     """hotfrog / brownbook / n49 homepage search box, typed like a person. n49: pick 'Nashville, Tennessee' from the dropdown."""
     x = S(b)
     if GUARD is not None:
-        g = GUARD.reserve(d, key="own-search-" + b)
+        g = GUARD.reserve(d, key="own-search-" + b, route="chrome")   # t_1e47883f: the own-search box drives a Chrome page
         if not g["ok"]: return Result(None, "", "", [], "site-guard: " + g["why"]), "", "site-guard: " + g["why"]
     pg = ctx.new_page(); cdp = rec.attach(ctx, pg); note = []; text = ""; links = []; u = ""; shot = ""
     try:
@@ -176,7 +176,7 @@ def discover_all(on_chrome=lambda oc: None, on_complete=lambda fetcher: None):
                 F.caption = "[CE weekly | hard negative candidate]"; F.block = None
                 r = F.fetch(u, "hard-negative candidate"); ok, ev, why = judge_listing(r.text, BZ.default_code()); c = classify(r, BZ.default_code())
                 emit(dict(kind="hardneg", method="chrome", biz=BZ.default_code(), dir=urlparse(u).netloc.replace("www.", ""),
-                          status="claimed" if ok else ("rejected" if c == "ok" else "couldnt"), url=r.url, http=r.status, ev=ev, nap=nap_compare(r.text, BZ.default_code()),
+                          status="claimed" if ok else ("rejected" if c == "ok" else "couldnt"), url=r.url, http=r.status, err=r.err or None, ev=ev, nap=nap_compare(r.text, BZ.default_code()),
                           louisville_on_page=bool(re.search(r"(?i)louisville", r.text)), why=why,
                           snippet=" | ".join(l for l in r.text.split("\n") if re.search(r"(?i)don allen|905[\s.\-)]*2290|louisville", l))[:300]))
 
