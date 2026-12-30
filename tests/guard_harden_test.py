@@ -94,7 +94,7 @@ UID = str(uuid.uuid4())
 PROMPTS = os.path.join(LOGS, "verify-prompts"); os.makedirs(PROMPTS, exist_ok=True)
 def prompt_file(u, age_s=0):
     p = os.path.join(PROMPTS, "verify-agent-%s.txt" % u)
-    open(p, "w").write("prompt"); t = time.time() - age_s; os.utime(p, (t, t)); return p
+    open(p, "w").write("CE-DIRECTORY-HOST: chamberofcommerce.com\nprompt"); t = time.time() - age_s; os.utime(p, (t, t)); return p   # t_84aee61a F7c: line 1 names the Directory host (verify_send._agent_run writes it)
 prompt_file(UID)
 n_s, n_l = len(SOLVES), len(log_lines())
 rc, o, e = cs("verify-" + UID)

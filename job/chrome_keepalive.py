@@ -182,7 +182,12 @@ def lease_active(path=LEASE_PATH, now=time.time, ttl=LEASE_TTL):
     return lease if lease and (now() - float(lease.get("at") or 0)) < ttl else None
 
 
-def lease_release(path=LEASE_PATH):
+def lease_release(path=LEASE_PATH, card=None):
+    """Delete the lease. With `card` (t_84aee61a F5), delete it only when the card in the file is that card: a holder never removes a lease another card has taken over.
+    A missing or unreadable file with a card given = nothing to delete."""
+    if card is not None:
+        cur = lease_read(path)
+        if not isinstance(cur, dict) or cur.get("card") != card: return
     try: os.remove(path)
     except OSError: pass
 
@@ -199,7 +204,7 @@ class Lease:
         self.card, self.path, self.now = card, path, now
     def touch(self): lease_write(self.card, self.path, self.now)
     def __enter__(self): self.touch(); return self
-    def __exit__(self, *a): lease_release(self.path); return False
+    def __exit__(self, *a): lease_release(self.path, self.card); return False
 
 if __name__ == "__main__":   # t_0c4ebee8: python job/chrome_keepalive.py --show | --hide   (the build Chrome on 9333, no restart)
     import argparse
