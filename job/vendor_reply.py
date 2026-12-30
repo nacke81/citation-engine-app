@@ -120,11 +120,10 @@ def last_send_at(row):
 
 def unread_directory_mail(row, messages):
     """t_b0067fd2 (QA attack 5): mail from the Directory's own host, classed `other`, dated after the row's last send, that a person has not ruled on.
-    Ruled = its id is in directory_mail_ruled_ids or its date is at or before directory_mail_ruled_through. -> [{"uid","date","subject"}] newest first. Only a second+ send asks."""
-    through = str(row.get("directory_mail_ruled_through") or "")
+    Ruled = its id is in directory_mail_ruled_ids (t_84aee61a F7a: the date directory_mail_ruled_through rules nothing). -> [{"uid","date","subject"}] newest first. Only a second+ send asks."""
     ids = set(str(x) for x in (row.get("directory_mail_ruled_ids") or []))
     return [m for m in MS.find_directory_mail(row.get("directory"), messages or [], True, last_send_at(row))
-            if str(m["uid"]) not in ids and not (through and m["date"] <= through)]
+            if str(m["uid"]) not in ids]   # t_84aee61a F7a: by id ONLY. `through` is kept as the record of what was read, never as a rule: a late-arriving old-dated or undated mail still needs its own ruling
 
 
 def directory_mail_reason(mails):

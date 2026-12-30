@@ -96,6 +96,7 @@ for ch in ("sms", "phone-call"):
           rt.reserves == [(AGENT_DIR, F.RID)] and rt.browsers == 0 and len(rt.launched) == 1 and rt.agent.kills >= 0 and rt.agent.poll() in (0, -9))
     check("agent %s: tenant lock released" % ch, not B.tenant_busy(F.NM))
     pr = rt.prompts[0]
+    check("agent %s: line 1 of the prompt file is the machine-readable Directory host line (t_84aee61a F7c: capsolver_solve binds a verify id to it)" % ch, pr.split("\n", 1)[0] == "CE-DIRECTORY-HOST: " + AGENT_DIR and "\nRequest id: " in pr, pr[:60])
     check("agent %s: prompt names request id, tenant, Directory, channel, masked phone, the helper commands and the hard rules" % ch,
           all(s in pr for s in (F.RID, "Tenant: NM", "Directory: " + AGENT_DIR, "Channel: " + ch, MASK, "verify_step.py\" sent", "verify_step.py\" code", "verify_step.py\" result",
                                 "paid upsell", "marketing consent", "Never type the code anywhere except the Directory", "Never print", "One Directory session", "sitegate", "service key")), pr[:200])

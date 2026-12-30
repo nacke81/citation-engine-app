@@ -8,6 +8,7 @@ import os, sys, json, tempfile, io, subprocess, urllib.request, contextlib, type
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
 RUNS = tempfile.mkdtemp(prefix="ce-runs-"); os.environ["CE_RUNS"] = RUNS
+os.environ["CE_BUILD_LEASE"] = os.path.join(tempfile.mkdtemp(prefix="ce-lease-"), "build-chrome.lease")   # t_84aee61a F5: BEFORE build_runner/chrome_keepalive import: build_runner.main --dry-run touches the lease, and the default is the LIVE path
 for k in ("LISTINGS_IMAP_HOST", "LISTINGS_IMAP_PORT", "LISTINGS_IMAP_USER", "LISTINGS_IMAP_PASSWORD"): os.environ.pop(k, None)
 JOB = os.path.join(HERE, "..", "job")
 sys.path.insert(0, JOB); sys.path.insert(0, os.path.join(JOB, "playbooks"))

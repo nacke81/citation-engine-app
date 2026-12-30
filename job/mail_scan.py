@@ -355,8 +355,19 @@ _QUOTE_CUTS = (
     re.compile(r"(?im)^\s*Begin forwarded message\b"),
     re.compile(r"(?im)^\s*Am\b[^\n]{0,250}\bschrieb\b"),                         # German "Am 01.12.2026 um 20:51 schrieb X <a@b>:"
     re.compile(r"(?im)^\s*Le\b[^\n]{0,250}\ba\s+[ée]crit\b"),                    # French "Le 1 déc. 2026 à 20:51, X <a@b> a écrit :"
-    re.compile(r"(?im)^\s*Ticket History\s*:?\s*$"),
+    re.compile(r"(?im)^\s*Ticket History(\s+for\s+[^\n]{0,80})?\s*:?\s*$"),
     re.compile(r"(?im)^\s*Your request\s*:"),                                     # a plain footer that repeats our request
+    # t_84aee61a F6: eleven more styles that quote OUR request back (QA t_39d70958 REPORT F6; the Ticket History pattern above also takes `Ticket History for your case`). Same list in ops/nm_listings_relay.py.
+    re.compile(r"(?im)^\s*El\b[^\n]{0,250}\bescribi[óo]\s*:"),                    # Spanish "El 1 dic 2026, a las 20:51, X <a@b> escribió:"
+    re.compile(r"(?im)^\s*Il\b[^\n]{0,250}\bha\s+scritto\s*:"),                   # Italian "Il giorno 1 dic 2026 alle ore 20:51 X <a@b> ha scritto:"
+    re.compile(r"(?im)^\s*Op\b[^\n]{0,250}\bschreef\b"),                          # Dutch "Op 1 dec. 2026 om 20:51 schreef X <a@b>:"
+    re.compile(r"(?im)^\s*Em\b[^\n]{0,250}\bescreveu\s*:"),                       # Portuguese "Em ter., 1 de dez. de 2026 às 20:51, X <a@b> escreveu:"
+    re.compile(r"(?im)^\s*De\s*:[^\n]*\n\s*Enviad[ao]\s*:"),                      # Portuguese Outlook header block
+    re.compile(r"(?im)^\s*Von\s*:[^\n]*\n\s*(Gesendet|Datum)\s*:"),               # German Outlook header block
+    re.compile(r"(?im)^\s*Original request\s*:"),
+    re.compile(r"(?im)^\s*Your message\s*:"),
+    re.compile(r"(?im)^[ \t]*[^\n(]{1,80}\([^\n)]{0,60}\b(19|20)\d{2}\b[^\n)]{0,40}\)[ \t]*:[ \t]*$"),   # Zendesk "Owner (Dec 1, 2026, 8:51 PM):"
+    re.compile(r"(?im)^\s*Requester\s*$"),                                        # Zendesk "Requester" header
 )
 _BLOCKQUOTE_RE = re.compile(r"(?i)<blockquote\b[^>]*>")
 _TAG_RE = re.compile(r"(?s)<(script|style)\b.*?</\1>|<!--.*?-->")
@@ -573,6 +584,23 @@ def relay_path():
     return os.environ.get("NM_RELAY_FILE") or os.path.join(base, "citation-engine", "mail", "nm-listings.jsonl")
 
 
+_ISO_RECEIVED_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?")
+
+
+def relay_received(value):
+    """t_84aee61a F4: a relay line's `received` -> (UTC minute stamp 'YYYY-MM-DDTHH:MM', aware datetime), or ('', None) when it is empty, absent OR anything that is not an ISO date-time
+    (' ', '0', '-', '1x', '00:00' ...). An unparsable value fails closed exactly like an empty one: the caller keeps the mail and mail_date() dates it now. A non-string raises (the mailbox cannot be read)."""
+    if value is None: return "", None
+    if not isinstance(value, str): raise TypeError("relay line has a non-string received: %s" % type(value).__name__)
+    s = value.strip()
+    if not _ISO_RECEIVED_RE.fullmatch(s): return "", None
+    try: dt = datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError: return "", None
+    if dt.tzinfo is None: dt = dt.replace(tzinfo=datetime.timezone.utc)
+    dt = dt.astimezone(datetime.timezone.utc)
+    return dt.strftime("%Y-%m-%dT%H:%M"), dt
+
+
 def read_relay_messages(path=None, days=30, now=None, **_ignored):
     """The same message dicts read_messages returns, built from the relay file (JSON lines: id, from, subject, received, links, codes). Missing file = no mail.
     The body is rebuilt as 'code: N' lines plus the links, so find_reset / presence / reset_main read it unchanged. Read-only."""
@@ -580,15 +608,15 @@ def read_relay_messages(path=None, days=30, now=None, **_ignored):
     path = path or relay_path()
     if not os.path.exists(path): return []
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    cutoff = (now - datetime.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M")
+    cutoff = (now if now.tzinfo else now.replace(tzinfo=datetime.timezone.utc)) - datetime.timedelta(days=days)
     out = []
     with open(path, encoding="utf-8") as f:
         for i, line in enumerate(f, 1):
             try: r = json.loads(line)
             except ValueError: continue
             if not isinstance(r, dict) or not r.get("id"): continue
-            date = (r.get("received") or "")[:16]
-            if date and date < cutoff: continue
+            date, when = relay_received(r.get("received"))   # t_84aee61a F4: "" = empty, absent OR not an ISO stamp: it is NOT invisible (mail_date makes it "dated now")
+            if when is not None and when < cutoff: continue
             body = "\n".join(["code: %s" % c for c in r.get("codes") or []] + list(r.get("links") or []))
             out.append({"uid": r["id"], "folder": "INBOX", "from": r.get("from") or "", "subject": r.get("subject") or "", "date": date,
                         "to": list(r.get("to") or []), "body": body, "excerpt": r.get("excerpt") or ""})   # t_827a0998: the relay's plain-text answer excerpt ("" on a line written before it existed)

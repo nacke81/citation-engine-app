@@ -914,11 +914,14 @@ def _agent_send(request_id, portal, rt, req, row, entry, tenant, username, end, 
         return _agent_run(request_id, portal, rt, req, row, entry, tenant, username, end, masked, playbook, vault)
 
 
+DIRECTORY_HOST_LINE = "CE-DIRECTORY-HOST: %s\n"   # t_84aee61a F7c: line 1 of the prompt file. job/capsolver_solve.py binds a `verify-<uuid>` solve to this host (reads line 1 only).
+
+
 def _agent_run(request_id, portal, rt, req, row, entry, tenant, username, end, masked, playbook, vault=None):
     if vault is None: B.mark_vault_ok(request_id)   # no background check (a caller that already checked the vault): the arm gate is open
     try:
         if playbook and playbook.get("send_is_signup"): SB.stamp(request_id, None, signup="1")   # t_761c9558: a signup Directory is never "signed out" at pre-flight (a CAPTCHA still stops)
-        prompt = build_prompt(request_id, req, row, entry, tenant, masked, username, playbook=playbook)
+        prompt = DIRECTORY_HOST_LINE % entry["domain"] + build_prompt(request_id, req, row, entry, tenant, masked, username, playbook=playbook)
         _arm(rt, req, tenant[0], request_id)   # t_282b646e: right before the agent starts toward the send click; every exit of run() disarms
         agent = rt.launch_agent(rt.write_prompt(request_id, prompt), tenant_browser(tenant[0])[2])
         SB.stamp(request_id, "agent_start_at")

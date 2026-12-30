@@ -122,8 +122,19 @@ QUOTE_CUTS = (
     re.compile(r"(?im)^\s*Begin forwarded message\b"),
     re.compile(r"(?im)^\s*Am\b[^\n]{0,250}\bschrieb\b"),
     re.compile(r"(?im)^\s*Le\b[^\n]{0,250}\ba\s+[ée]crit\b"),
-    re.compile(r"(?im)^\s*Ticket History\s*:?\s*$"),
+    re.compile(r"(?im)^\s*Ticket History(\s+for\s+[^\n]{0,80})?\s*:?\s*$"),
     re.compile(r"(?im)^\s*Your request\s*:"),
+    # t_84aee61a F6: eleven more styles (the Ticket History pattern above also takes `Ticket History for your case`). Same list in job/mail_scan.py _QUOTE_CUTS.
+    re.compile(r"(?im)^\s*El\b[^\n]{0,250}\bescribi[óo]\s*:"),
+    re.compile(r"(?im)^\s*Il\b[^\n]{0,250}\bha\s+scritto\s*:"),
+    re.compile(r"(?im)^\s*Op\b[^\n]{0,250}\bschreef\b"),
+    re.compile(r"(?im)^\s*Em\b[^\n]{0,250}\bescreveu\s*:"),
+    re.compile(r"(?im)^\s*De\s*:[^\n]*\n\s*Enviad[ao]\s*:"),
+    re.compile(r"(?im)^\s*Von\s*:[^\n]*\n\s*(Gesendet|Datum)\s*:"),
+    re.compile(r"(?im)^\s*Original request\s*:"),
+    re.compile(r"(?im)^\s*Your message\s*:"),
+    re.compile(r"(?im)^[ \t]*[^\n(]{1,80}\([^\n)]{0,60}\b(19|20)\d{2}\b[^\n)]{0,40}\)[ \t]*:[ \t]*$"),
+    re.compile(r"(?im)^\s*Requester\s*$"),
 )
 BLOCKQUOTE_RE = re.compile(r"(?i)<blockquote\b[^>]*>")
 TAG_RE = re.compile(r"(?s)<(script|style)\b.*?</\1>|<!--.*?-->")
@@ -246,7 +257,10 @@ def collect(query, gog=run_gog, max_threads=30):
         if not isinstance(th, dict) or th.get("error"):
             raise SoftError("gog thread get gave an error")
         th = th.get("thread", th)
-        for m in th.get("messages", []):
+        # t_84aee61a F3: a thread with no `messages` LIST is a soft error, not an empty thread ({}, {"thread": {}}, {"unrelated": 1}). A real thread with "messages": [] is fine.
+        if not isinstance(th, dict) or not isinstance(th.get("messages"), list):
+            raise SoftError("gog thread get gave no messages list")
+        for m in th["messages"]:
             lids = m.get("labelIds", [])
             if "DRAFT" in lids or "SENT" in lids or not addressed_to_target(m):
                 skipped += 1
