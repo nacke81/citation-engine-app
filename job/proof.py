@@ -78,9 +78,9 @@ def recheck_verdict(url, canonical, reader=None, guard=None, chrome=None, plain=
     if chrome is None:
         own = RC.SignedOutReader(); own.canonical = canonical; chrome = own
     try:
-        page, _how, cmp_ = RC.read_listing(url, RC.guarded(plain or RC.plain_fetch, guard, "plain"), RC.guarded(chrome, guard, "chrome"), canonical)   # the plain GET is a Directory read too
+        page, how, cmp_ = RC.read_listing(url, RC.guarded(plain or RC.plain_fetch, guard, "plain"), RC.guarded(chrome, guard, "chrome"), canonical)   # the plain GET is a Directory read too
         if cmp_.get("verdict") == "rate-limited" and not getattr(page, "limited", None):
-            guard.wall(SG.domain_of(url), cmp_.get("why") or "wall", url=getattr(page, "url", url))   # a fresh wall; a guard refusal already has its cooldown
+            guard.wall(SG.domain_of(url), cmp_.get("why") or "wall", url=getattr(page, "url", url), route=how if how in ("plain", "chrome") else None)   # a fresh wall (t_1e47883f: on the route that produced the final page); a guard refusal already has its cooldown
         return cmp_
     finally:
         if own is not None: own.close()
