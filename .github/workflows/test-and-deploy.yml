@@ -319,6 +319,8 @@ jobs:
         run: python tests/verify_dom_test.py --mutations
       - name: Vendor reply reaches its row; no follow-up send over an unread reply (t_827a0998)
         run: python tests/vendor_reply_test.py
+      - name: The send guard, hardened (t_b0067fd2)
+        run: python tests/guard_harden_test.py
       - name: Leak check with planted control
         run: python tests/leak_check.py
 

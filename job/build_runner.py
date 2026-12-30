@@ -425,7 +425,8 @@ def main(argv=None):
         if due and not n.ignore_due: print("SKIP %s: recheck_due %s (retry later; --ignore-due to work it anyway)" % (n.row, due)); return 0   # t_d2f75685: before any browser
         import vendor_reply as VR   # t_827a0998: the send guard, at the send entrypoint and before any browser. A first send is never read; a second+ send over an unruled Directory reply or an unreadable mailbox exits here.
         try: VR.require_send_allowed(row)
-        except VR.SendRefused as e: raise SystemExit(str(e))
+        except VR.SendRefused as e:
+            print(str(e), file=sys.stderr); raise SystemExit(3)   # refused send: exit 3, same as capsolver_solve
     mo = check_mail_only(site)
     if mo: raise SystemExit(mo)
     skip = wall_gate(site)
@@ -439,7 +440,10 @@ def main(argv=None):
     import chrome_keepalive as KA
     lease = KA.Lease(n.card or "dry-run:" + n.site)   # the --seconds timer in build_chrome.py does not fire while this is fresh
     lease.touch()
-    pw, page, close = connect(n.cdp, fresh=not n.live)
+    try: pw, page, close = connect(n.cdp, fresh=not n.live)
+    except BaseException:
+        lease.__exit__()   # t_b0067fd2 F6: a connect() that raises must not leave the lease held (the try/finally below starts after connect)
+        raise
     try:
         ctx = Ctx(site, page, nap, mailbox=mailbox, item_id=n.item_id, cdp=n.cdp, dry_run=not n.live)
         ctx.row_id = n.row

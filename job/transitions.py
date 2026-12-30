@@ -361,7 +361,7 @@ def set_nap_check(row_id, nap_check, queue_path=None):
     return row
 
 
-VENDOR_REPLY_KEYS = ("vendor_reply", "vendor_reply_ruled", "vendor_reply_card")
+VENDOR_REPLY_KEYS = ("vendor_reply", "vendor_reply_ruled", "vendor_reply_card", "directory_mail_ruled_through", "directory_mail_ruled_ids", "directory_mail_ruling")   # t_b0067fd2: the last three clear unread Directory mail at a second send
 
 
 def set_vendor_reply(client, row_id, fields, queue_path=None, backup_day=None):

@@ -15,6 +15,11 @@ ok = []
 def check(n, c, d=""):
     ok.append(bool(c)); print(("PASS " if c else "FAIL ") + n + (f"  [{d}]" if d else ""), flush=True)
 
+# t_b0067fd2: an id found in no queue is refused now, so the three ids this file solves for live in a fixture queue (a temp file, never a live one)
+FQ = os.path.join(tempfile.mkdtemp(), "fixture-queue.json")
+json.dump({"fix_queue": [{"id": i, "directory": "findcarez.com", "state": "queued", "history": []} for i in ("create-findcarez", "z", "cap")]}, open(FQ, "w"))
+def CSM(argv, **kw): return CS.main(argv, queue_path=FQ, **kw)
+
 TMP = tempfile.mkdtemp()
 KEY = "6LcoNgorAAAAAMRnkJocLrh2KX4Z3AquTzRin2Et"
 URL = "https://www.findcarez.com/signup"
@@ -103,29 +108,29 @@ check("V6 failed pagekit solve raises and writes one ok=false line", raised and 
 
 # 7 CLI wrapper: success writes exactly one line with row/kind/ok/cost/note
 lg = os.path.join(TMP, "e.jsonl"); r = Runner([GOOD]); buf = io.StringIO()
-rc = CS.main(["--row", "create-findcarez", "--kind", "recaptcha-v3", "--url", URL, "--sitekey", KEY, "--page-action", "register"], runner=r, log_path=lg, out=buf)
+rc = CSM(["--row", "create-findcarez", "--kind", "recaptcha-v3", "--url", URL, "--sitekey", KEY, "--page-action", "register"], runner=r, log_path=lg, out=buf)
 l = rows(lg); o = json.loads(buf.getvalue())
 check("W1 CLI wrapper solve: exit 0, token printed, pageAction sent", rc == 0 and o["ok"] and o["solution"]["gRecaptchaResponse"] == "TOKEN-V3" and extra_of(r.calls[0]) == {"pageAction": "register"})
 check("W1 exactly one log line with row, kind, ok, cost, note", len(l) == 1 and l[0] == {"row": "create-findcarez", "kind": "recaptcha-v3", "ok": True, "cost": 0.003, "note": ""}, str(l))
 
 # 8 CLI wrapper failure -> ok=false line, exit 2
 lg = os.path.join(TMP, "f.jsonl"); r = Runner([{"ok": False, "reason": "ERROR_ZERO_BALANCE"}]); buf = io.StringIO()
-rc = CS.main(["--row", "create-findcarez", "--kind", "recaptcha-v3", "--url", URL, "--sitekey", KEY], runner=r, log_path=lg, out=buf)
+rc = CSM(["--row", "create-findcarez", "--kind", "recaptcha-v3", "--url", URL, "--sitekey", KEY], runner=r, log_path=lg, out=buf)
 l = rows(lg); o = json.loads(buf.getvalue())
 check("W2 failed CLI solve: exit 2, ok=false printed, one ok=false log line with the reason", rc == 2 and o["ok"] is False and len(l) == 1 and l[0]["ok"] is False and "ZERO_BALANCE" in l[0]["note"], str(l))
 lg = os.path.join(TMP, "g.jsonl"); r = Runner(["not json at all"]); buf = io.StringIO()
-rc = CS.main(["--row", "z", "--kind", "turnstile", "--url", URL, "--sitekey", "0x4AAAAAAAxxxxxxxxxxxx"], runner=r, log_path=lg, out=buf)
+rc = CSM(["--row", "z", "--kind", "turnstile", "--url", URL, "--sitekey", "0x4AAAAAAAxxxxxxxxxxxx"], runner=r, log_path=lg, out=buf)
 l = rows(lg)
 check("W2 unparseable CLI output is logged ok=false too", rc == 2 and len(l) == 1 and l[0]["ok"] is False, str(l))
 
 # 9 wrapper guards: page-action on non-v3; the per-row cap holds across calls; missing CLI logs nothing
 buf = io.StringIO(); lg = os.path.join(TMP, "h.jsonl"); r = Runner([])
-rc = CS.main(["--row", "z", "--kind", "recaptcha-v2", "--url", URL, "--sitekey", KEY, "--page-action", "x"], runner=r, log_path=lg, out=buf)
+rc = CSM(["--row", "z", "--kind", "recaptcha-v2", "--url", URL, "--sitekey", KEY, "--page-action", "x"], runner=r, log_path=lg, out=buf)
 check("W3 --page-action on a non-v3 kind is refused, no CLI call, no log", rc == 2 and not r.calls and not os.path.exists(lg))
 lg = os.path.join(TMP, "i.jsonl")
 for _ in range(3):
-    CS.main(["--row", "cap", "--kind", "recaptcha-v3", "--url", URL, "--sitekey", KEY], runner=Runner([{"ok": False, "reason": "ERROR_CAPTCHA_SOLVE_FAILED"}] * 3), log_path=lg, out=io.StringIO())
-r = Runner([GOOD]); rc = CS.main(["--row", "cap", "--kind", "recaptcha-v3", "--url", URL, "--sitekey", KEY], runner=r, log_path=lg, out=io.StringIO())
+    CSM(["--row", "cap", "--kind", "recaptcha-v3", "--url", URL, "--sitekey", KEY], runner=Runner([{"ok": False, "reason": "ERROR_CAPTCHA_SOLVE_FAILED"}] * 3), log_path=lg, out=io.StringIO())
+r = Runner([GOOD]); rc = CSM(["--row", "cap", "--kind", "recaptcha-v3", "--url", URL, "--sitekey", KEY], runner=r, log_path=lg, out=io.StringIO())
 check("W3 per-row cap of 3 calls holds across wrapper runs (4th makes no call)", rc == 2 and not r.calls and len(rows(lg)) == 3, str(len(rows(lg))))
 
 # 10 router: extra no longer image-only
