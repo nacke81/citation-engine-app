@@ -425,7 +425,8 @@ def main(argv=None):
         if due and not n.ignore_due: print("SKIP %s: recheck_due %s (retry later; --ignore-due to work it anyway)" % (n.row, due)); return 0   # t_d2f75685: before any browser
         import vendor_reply as VR   # t_827a0998: the send guard, at the send entrypoint and before any browser. A first send is never read; a second+ send over an unruled Directory reply or an unreadable mailbox exits here.
         try: VR.require_send_allowed(row)
-        except VR.SendRefused as e: raise SystemExit(str(e))
+        except VR.SendRefused as e:
+            print(str(e), file=sys.stderr); raise SystemExit(3)   # refused send: exit 3, same as capsolver_solve
     mo = check_mail_only(site)
     if mo: raise SystemExit(mo)
     skip = wall_gate(site)

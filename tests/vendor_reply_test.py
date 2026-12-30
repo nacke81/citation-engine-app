@@ -313,8 +313,11 @@ def _connect(*a, **k): raise Reached()
 BR.load_site = lambda n: FakeSite(); BR.wall_gate = lambda s: None; BR.connect = _connect
 def run_entry(row):
     BR.find_row = lambda rid, site: row
-    try: BR.main(["fake", "--live", "--row", row["id"], "--card", "t_76ce8d3c"]); return "returned", ""
-    except SystemExit as e: return "exit", str(e)
+    import io, contextlib; _err = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(_err): BR.main(["fake", "--live", "--row", row["id"], "--card", "t_76ce8d3c"])
+        return "returned", ""
+    except SystemExit as e: return "exit", "%s|%s" % (e.code, _err.getvalue())   # refusal: code 3, text on stderr
     except Reached: return "browser", ""
 write_relay([MAIL1] + NEGMAILS)
 what, msg = run_entry(crow())

@@ -216,11 +216,16 @@ def _connect(*a, **k): raise Reached()
 BR.load_site = lambda n: FakeSite(); BR.wall_gate = lambda s: None; BR.connect = _connect
 def run_entry(row):
     BR.find_row = lambda rid, site: row
-    try: BR.main(["fake", "--live", "--row", row["id"], "--card", "t_76ce8d3c"]); return "returned", ""
-    except SystemExit as x: return "exit", str(x)
+    import io, contextlib; _err = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(_err): BR.main(["fake", "--live", "--row", row["id"], "--card", "t_76ce8d3c"])
+        return "returned", ""
+    except SystemExit as x: return "exit", "%s|%s" % (x.code, _err.getvalue())
     except Reached: return "browser", ""
 what, msg = run_entry(qrow())
-check("D2 build_runner --live refuses it before any browser (SystemExit carries UNREAD DIRECTORY MAIL (1), needs a look)", what == "exit" and "UNREAD DIRECTORY MAIL (1), needs a look" in msg, "%s %s" % (what, msg[:200]))
+check("D2 build_runner --live refuses it before any browser (SystemExit carries UNREAD DIRECTORY MAIL (1), needs a look)", what == "exit" and msg.startswith("3|") and "UNREAD DIRECTORY MAIL (1), needs a look" in msg, "%s %s" % (what, msg[:200]))
+what, msg = run_entry(row_stored())
+check("D2 build_runner --live refuses a stored unruled vendor reply: exit code 3, stderr names ticket 347141", what == "exit" and msg.startswith("3|") and "347141" in msg, "%s %s" % (what, msg[:200]))
 what, msg = run_entry(crow(state="queued", history=[], id="nm-create-x"))
 check("D4 a FIRST send is never blocked by unread Directory mail and reads no mailbox", what == "browser" and VR.check_send(crow(state="queued", history=[]), reader=lambda **k: 1 / 0)["allowed"], "%s %s" % (what, msg))
 EXEMPT = [("approval", "Support <support@%s>" % DOM, "Your listing is now live", "Congratulations, your listing is now live."),
