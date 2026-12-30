@@ -12,6 +12,12 @@ os.environ["CE_SITE_GAP"] = "0"
 os.environ.pop("CE_ACTIVITIES_WRITE", None)
 sys.path.insert(0, os.path.join(HERE, "..", "job"))
 import os as _fo; _fo.environ["CE_PORTAL_ENV"] = _fo.path.join(_fo.path.dirname(_fo.path.abspath(__file__)), "no-such-portal.env")  # t_2ddc7067: fail closed, never the prod portal
+# t_827a0998 round 3: no test in this file may reach the real listings@ mailbox (env login or vault helper). The helper is replaced by a marker that records a launch.
+_VMARK = os.path.join(TMP, "vault-launch.txt"); _VJS = os.path.join(TMP, "vault-marker.js")
+with open(_VJS, "w") as _f: _f.write('require("fs").appendFileSync(process.env.CE_TEST_VAULT_MARK, "launched\\n"); process.exit(1);\n')
+open(_VMARK, "w").close()
+os.environ["CE_IMAP_VAULT_JS"] = _VJS; os.environ["CE_TEST_VAULT_MARK"] = _VMARK
+for _k in ("LISTINGS_IMAP_HOST", "LISTINGS_IMAP_PORT", "LISTINGS_IMAP_USER", "LISTINGS_IMAP_PASSWORD"): os.environ.pop(_k, None)
 import recheck as R
 import sitegate as SG
 import workable as WK
@@ -163,7 +169,7 @@ import mail_scan as _MS
 _real_scanner = R.mail_scanner
 R.mail_scanner = lambda biz, ident: _MS.MailScanner(messages=[], name="x", log=lambda m: None)   # t_827a0998: a live run reads the mailbox for a waiting row; this test has no mailbox, so a readable empty one (replay reads no mail at all)
 rc1, out1, e1 = main_out(["--queue", qp, "--include-live", "--live-sweep-ok", "--today", DAY, "--save-pages", pages], plain=fake_plain, chrome=fake_chrome)
-R.mail_scanner = _real_scanner
+# (the injected scanner stays for every later non-replay run in this file: none may open the real mailbox)
 saved = sorted(os.listdir(pages))
 check("S5 live run saved the pages it read", rc1 == 0 and len(saved) >= 5 and any(s.startswith("chrome-") for s in saved), "%s %s" % (rc1, saved))
 check("S5 live run: 1 plain read per row; 1 rendered read per live row that needs it; 2 for the waiting row", sum(s.startswith("plain-") for s in saved) == 4 and sum(s.startswith("chrome-") for s in saved) == 2, str(saved))   # b1: plain page lacks the phone -> rendered route once; c1: plain 403 -> rendered, ONE load (t_0c4ebee8: stability is inside it)
@@ -184,6 +190,7 @@ rc, o, e = main_out(["--queue", qp, "--include-live", "--row", "a1", "--today", 
 check("S6 --include-live --row ID (one named row) still works", rc == 0 and o.startswith("a1"), o)
 rc, o, e = main_out(["--queue", qp, "--include-live", "--live-sweep-ok", "--today", DAY], plain=fake_plain, chrome=fake_chrome)
 check("S6 --live-sweep-ok runs the sweep", rc == 0 and "4 rows read" in o, o)
+check("S6 no run in this file launched the mailbox vault helper (env login and vault path fenced)", os.path.getsize(_VMARK) == 0, open(_VMARK).read())
 
 # ---- S7 the reports show the walls ------------------------------------------------------------------------------------------
 wl = os.path.join(TMP, "walls-logs"); os.makedirs(wl)

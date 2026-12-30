@@ -246,6 +246,13 @@ def main(argv=None, out=print):
         print("pick exactly one of --check ROW / --rule ROW / --backfill", file=sys.stderr); return 2
     rid = n.check or n.rule
     client = n.client or (Q.biz_of({"id": rid}) if rid else None)
+    if n.client:
+        try: T.tenant_of(client)
+        except T.TransitionRefused:
+            hit = [k for k in T.TENANTS if k.lower() == str(n.client).strip().lower()]   # --client nm == NM
+            if not hit:
+                print("REFUSED: unknown client %r (known: %s)" % (n.client, ", ".join(sorted(T.TENANTS))), file=sys.stderr); return 2
+            client = hit[0]
     if n.backfill and not client:
         print("--backfill needs --client", file=sys.stderr); return 2
     path = n.queue or T.tenant_of(client)["queue_default"]()

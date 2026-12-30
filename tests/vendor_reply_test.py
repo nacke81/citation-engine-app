@@ -477,5 +477,20 @@ what, msg = run_entry(crow(state="queued", history=[]))
 check("E ...and a first send is let through on the same stale relay", what == "browser", "%s %s" % (what, msg))
 write_relay(NEGMAILS)
 
+# ---- round 3: --client is case-insensitive; an unknown client exits 2 with one line, no traceback ------------------------------------
+import io as _io, contextlib as _cl
+def _vr(argv):
+    o, e = _io.StringIO(), _io.StringIO()
+    try:
+        with _cl.redirect_stdout(o), _cl.redirect_stderr(e): rc = VR.main(argv, out=lambda s_: o.write(s_ + "\n"))
+    except BaseException as x:
+        return "raised %s" % type(x).__name__, o.getvalue(), e.getvalue()
+    return rc, o.getvalue(), e.getvalue()
+rc_lo, o_lo, e_lo = _vr(["--check", "nm-fix-chamberofcommerce", "--client", "nm", "--queue", QP])
+rc_up, o_up, e_up = _vr(["--check", "nm-fix-chamberofcommerce", "--client", "NM", "--queue", QP])
+check("R3 --client nm gives the same answer as --client NM (no traceback)", rc_lo in (0, 3) and rc_lo == rc_up and o_lo == o_up, "%s %s %s" % (rc_lo, o_lo, e_lo))
+rc_bad, o_bad, e_bad = _vr(["--check", "nm-fix-chamberofcommerce", "--client", "zz", "--queue", QP])
+check("R3 an unknown client exits 2 with one line and no traceback", rc_bad == 2 and len(e_bad.strip().splitlines()) == 1 and "unknown client" in e_bad and "Traceback" not in e_bad, "%s %s" % (rc_bad, e_bad))
+
 print("\n%d/%d checks passed" % (sum(ok), len(ok)))
 sys.exit(0 if all(ok) else 1)
