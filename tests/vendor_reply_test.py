@@ -13,6 +13,9 @@ No network, no browser, no live queue, no live relay file, no mailbox: fakes and
 import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, io, base64, contextlib, importlib.util, copy, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
+# t_b0067fd2 F6: section E drives build_runner.main, which takes the build Chrome lease. The path is read at import of chrome_keepalive, so it is set HERE, before any import of build_runner,
+# and it is a temp file: the live %LOCALAPPDATA%/citation-engine/build-chrome.lease is never written by this test.
+os.environ["CE_BUILD_LEASE"] = os.path.join(tempfile.mkdtemp(prefix="ce-lease-"), "build-chrome.lease")
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
 os.environ["CE_RUNS"] = tempfile.mkdtemp(prefix="ce-runs-")
 os.environ["CE_ACTIVITIES_WRITE"] = "0"
@@ -310,8 +313,11 @@ def _connect(*a, **k): raise Reached()
 BR.load_site = lambda n: FakeSite(); BR.wall_gate = lambda s: None; BR.connect = _connect
 def run_entry(row):
     BR.find_row = lambda rid, site: row
-    try: BR.main(["fake", "--live", "--row", row["id"], "--card", "t_76ce8d3c"]); return "returned", ""
-    except SystemExit as e: return "exit", str(e)
+    import io, contextlib; _err = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(_err): BR.main(["fake", "--live", "--row", row["id"], "--card", "t_76ce8d3c"])
+        return "returned", ""
+    except SystemExit as e: return "exit", "%s|%s" % (e.code, _err.getvalue())   # refusal: code 3, text on stderr
     except Reached: return "browser", ""
 write_relay([MAIL1] + NEGMAILS)
 what, msg = run_entry(crow())
@@ -454,11 +460,12 @@ check("K an unread mailbox + a second send is REFUSED (no solve, no log line)", 
 write_q([crow(id="nm-fix-new", state="queued", history=[])])
 rc_, o_, e_ = cs("nm-fix-new")
 check("K a FIRST send (queued row, unreadable mailbox) solves: runner called once, one solve-log line", rc_ == 0 and json.loads(o_)["ok"] is True and len(SOLVES) == 1 and solve_lines() == 1, o_)
+n_s0 = len(SOLVES); n_l0 = solve_lines()
 rc_, o_, e_ = cs("nm-fix-ghost")
-check("K a row id found in no queue has no send on record: allowed, with one note on stderr", rc_ == 0 and len(SOLVES) == 2 and e_.count("note:") == 1, e_)
+check("K a row id found in no queue has no send on record: REFUSED (t_b0067fd2, reverses the earlier ruling): exit 3, one JSON line naming the unknown id, runner not called, no log line", rc_ == 3 and json.loads(o_)["ok"] is False and "unknown row id" in json.loads(o_)["reason"] and len(SOLVES) == n_s0 and solve_lines() == n_l0 and "guard skipped" not in e_, o_)
 write_relay(NEGMAILS); write_q([crow()])
 rc_, o_, e_ = cs("nm-fix-chamberofcommerce")
-check("K a second send over a readable mailbox with no reply solves", rc_ == 0 and len(SOLVES) == 3, o_)
+check("K a second send over a readable mailbox with no reply solves", rc_ == 0 and len(SOLVES) == n_s0 + 1, o_)
 write_q([crow(vendor_reply=dict(VR.to_row_reply({"uid": MAIL1["id"], "date": "2026-12-01T20:27", "subject": SUBJ1, "ticket": "347141", "excerpt": "x"})))]); n_s = len(SOLVES)
 rc_, o_, e_ = cs("nm-fix-chamberofcommerce")
 check("K a row that CARRIES an unruled reply is refused even when the fresh read finds nothing", rc_ == 3 and len(SOLVES) == n_s and "347141" in json.loads(o_)["reason"], o_)

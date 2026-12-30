@@ -8,6 +8,11 @@
 import tmp_scope  # noqa: F401
 import os, sys, json, tempfile, io, urllib.request, contextlib
 HERE = os.path.dirname(os.path.abspath(__file__))
+# t_b0067fd2 F7: recheck reads pages through sitegate, which writes the site-guard ledger and logs/site-reads.jsonl and sleeps the real gap (60 s). Temp paths and a tiny gap, set before any import.
+_FENCE = tempfile.mkdtemp(prefix="ce-sitegate-")
+os.environ["CE_SITE_GUARD"] = os.path.join(_FENCE, "site-guard.json")
+os.environ["CE_LOGS"] = os.path.join(_FENCE, "logs")
+os.environ["CE_SITE_GAP"] = "0.01"
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
 os.environ["CE_RUNS"] = tempfile.mkdtemp(prefix="ce-runs-")
 os.environ["CE_ACTIVITIES_WRITE"] = "1"

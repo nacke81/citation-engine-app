@@ -123,6 +123,7 @@ def plan(html, url, cli=None, row=None):
         try: cmds.append(command(w, url, row=row, page_action=act))
         except ValueError as e: notes.append(str(e))
     if cmds: wall = None
+    if cmds: notes.append("the --row id must be a real queue row id (case and outer spaces are normalised; an id found in no queue is refused, exit 3)")
     return {"route": "capsolver" if cmds else "park", "wall": wall, "commands": cmds, "max_tries": MAX_TRIES, "notes": notes + ["%d tries at most per row; after that park needs-human with the CAPTCHA note and --reason-code captcha" % MAX_TRIES]}
 
 
