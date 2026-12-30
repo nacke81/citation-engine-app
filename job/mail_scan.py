@@ -351,7 +351,14 @@ _QUOTE_CUTS = (
     re.compile(r"(?im)^\s*_{5,}\s*$"),
     re.compile(r"(?im)^--\s*$"),                                                  # signature delimiter
     re.compile(r"(?im)^\s*Sent from my "),
+    # t_b0067fd2 F2: six more styles that quote OUR request back (kept in step with ops/nm_listings_relay.py QUOTE_CUTS; an HTML <blockquote> becomes a `>` line in excerpt_of)
+    re.compile(r"(?im)^\s*Begin forwarded message\b"),
+    re.compile(r"(?im)^\s*Am\b[^\n]{0,250}\bschrieb\b"),                         # German "Am 01.12.2026 um 20:51 schrieb X <a@b>:"
+    re.compile(r"(?im)^\s*Le\b[^\n]{0,250}\ba\s+[ée]crit\b"),                    # French "Le 1 déc. 2026 à 20:51, X <a@b> a écrit :"
+    re.compile(r"(?im)^\s*Ticket History\s*:?\s*$"),
+    re.compile(r"(?im)^\s*Your request\s*:"),                                     # a plain footer that repeats our request
 )
+_BLOCKQUOTE_RE = re.compile(r"(?i)<blockquote\b[^>]*>")
 _TAG_RE = re.compile(r"(?s)<(script|style)\b.*?</\1>|<!--.*?-->")
 
 
@@ -360,6 +367,7 @@ def excerpt_of(text, cap=EXCERPT_CAP):
     t = html.unescape(text or "")
     if re.search(r"(?i)<(p|div|br|table|html|body|span)\b", t):
         t = _TAG_RE.sub(" ", t)
+        t = _BLOCKQUOTE_RE.sub("\n> ", t)   # quoted history in HTML: a <blockquote> becomes a `>` line, which the quote cuts stop at
         t = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li|h\d)>", "\n", t)
         t = html.unescape(re.sub(r"<[^>]+>", " ", t))
     t = t.replace("\r\n", "\n").replace("\r", "\n")
@@ -429,17 +437,49 @@ def reply_from_ok(msg, domain):
     return any(own(ph, h) for h in hosts)
 
 
+_CONTROL_RE = re.compile("[\x00-\x08\x0e-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+_BLANKS_RE = re.compile(r"[\t\n\r\x0b\x0c]+")
+
+
+def clean_text(s):
+    """t_b0067fd2 F3: text from a stranger, made safe to print or file: line breaks / tabs -> one space; every other C0 and C1 control character (ESC included) and every bidi control
+    (U+200E, U+200F, U+202A-U+202E, U+2066-U+2069) removed. A bidi override can make a line read backwards in a terminal; ESC can drive it."""
+    return _CONTROL_RE.sub("", _BLANKS_RE.sub(" ", "" if s is None else str(s)))
+
+
+def mail_date(msg, now=None):
+    """The mail's date (ISO prefix, minute precision). A mail with an empty or absent date is NOT invisible: it counts as dated now (t_b0067fd2, QA A14b)."""
+    d = str(msg.get("date") or "").strip()
+    return d or (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y-%m-%dT%H:%M")
+
+
+def find_directory_mail(directory, messages, open_domains=True, since=None):
+    """-> [{"uid","date","subject"}] newest first: mail from the Directory's OWN host (its domain, a subdomain or a listed alias: reply_from_ok) classed `other`, dated after `since`.
+    Approval, verify, reset and receipt mail never counts, and a `vendor-reply` has its own ruling path (find_vendor_replies). Pure. A mail with no date counts as dated now.
+    Known limit: a helpdesk host that is not the Directory's domain (support@<vendor>.zendesk.com) is not matched; an alias in config/mail_domains.json fixes it per Directory."""
+    domain = reply_domain(directory, open_domains)
+    if not domain: return []
+    out = []
+    for m in messages:
+        if not reply_from_ok(m, domain) or mail_class(m) != "other": continue
+        d = mail_date(m)
+        if since and d <= since: continue
+        out.append({"uid": m.get("uid"), "date": d, "subject": (m.get("subject") or "")[:160]})
+    return sorted(out, key=lambda x: (x["date"], str(x["uid"] or "")), reverse=True)
+
+
 def find_vendor_replies(directory, messages, open_domains=True, since=None):
     """-> [{"uid","date","subject","ticket","excerpt"}] newest first: the support / human answers `directory` sent. Pure. `since` (iso date prefix) drops older mail.
+    A mail with no date counts as dated now (t_b0067fd2), so it is never dropped by `since` and never ruled by an older reference date.
     The same function reads relay messages (excerpt stored by the relay) and IMAP messages (excerpt cut here from the body)."""
     domain = reply_domain(directory, open_domains)
     if not domain: return []
     out = []
     for m in messages:
         if not reply_from_ok(m, domain) or mail_class(m) != "vendor-reply": continue
-        if since and (m.get("date") or "") < since: continue
+        if since and mail_date(m) < since: continue
         ex = m.get("excerpt") if m.get("excerpt") is not None else excerpt_of(m.get("body"))
-        out.append({"uid": m.get("uid"), "date": m.get("date") or "", "subject": (m.get("subject") or "")[:160], "ticket": ticket_of(m.get("subject"), ex), "excerpt": ex[:EXCERPT_CAP]})
+        out.append({"uid": m.get("uid"), "date": mail_date(m), "subject": (m.get("subject") or "")[:160], "ticket": ticket_of(m.get("subject"), ex), "excerpt": ex[:EXCERPT_CAP]})
     return sorted(out, key=lambda x: (x["date"], str(x["uid"] or "")), reverse=True)
 
 

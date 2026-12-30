@@ -439,7 +439,10 @@ def main(argv=None):
     import chrome_keepalive as KA
     lease = KA.Lease(n.card or "dry-run:" + n.site)   # the --seconds timer in build_chrome.py does not fire while this is fresh
     lease.touch()
-    pw, page, close = connect(n.cdp, fresh=not n.live)
+    try: pw, page, close = connect(n.cdp, fresh=not n.live)
+    except BaseException:
+        lease.__exit__()   # t_b0067fd2 F6: a connect() that raises must not leave the lease held (the try/finally below starts after connect)
+        raise
     try:
         ctx = Ctx(site, page, nap, mailbox=mailbox, item_id=n.item_id, cdp=n.cdp, dry_run=not n.live)
         ctx.row_id = n.row

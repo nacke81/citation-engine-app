@@ -119,7 +119,13 @@ QUOTE_CUTS = (
     re.compile(r"(?im)^\s*_{5,}\s*$"),
     re.compile(r"(?im)^--\s*$"),
     re.compile(r"(?im)^\s*Sent from my "),
+    re.compile(r"(?im)^\s*Begin forwarded message\b"),
+    re.compile(r"(?im)^\s*Am\b[^\n]{0,250}\bschrieb\b"),
+    re.compile(r"(?im)^\s*Le\b[^\n]{0,250}\ba\s+[ée]crit\b"),
+    re.compile(r"(?im)^\s*Ticket History\s*:?\s*$"),
+    re.compile(r"(?im)^\s*Your request\s*:"),
 )
+BLOCKQUOTE_RE = re.compile(r"(?i)<blockquote\b[^>]*>")
 TAG_RE = re.compile(r"(?s)<(script|style)\b.*?</\1>|<!--.*?-->")
 REPLY_SUBJECT_RE = re.compile(r"(?i)^\s*(re|aw|sv)\s*:")
 TICKET_SUBJECT_RE = re.compile(r"(?i)\[\s*#{1,2}\s*\d{3,}\s*#{0,2}\s*\]|\b(?:ticket|case|request|ref(?:erence)?)\s*(?:id|number|no\.?|#)?\s*[:#]?\s*#?\d{4,}|#\d{5,}")
@@ -132,6 +138,7 @@ def excerpt_of(text, cap=EXCERPT_CAP):
     t = html.unescape(text or "")
     if re.search(r"(?i)<(p|div|br|table|html|body|span)\b", t):
         t = TAG_RE.sub(" ", t)
+        t = BLOCKQUOTE_RE.sub("\n> ", t)
         t = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li|h\d)>", "\n", t)
         t = html.unescape(re.sub(r"<[^>]+>", " ", t))
     t = t.replace("\r\n", "\n").replace("\r", "\n")
@@ -220,14 +227,24 @@ def record(m, hosts=None):
     return rec
 
 
+class SoftError(RuntimeError):
+    """gog exited 0 but did not return a result: not a read."""
+
+
 def collect(query, gog=run_gog, max_threads=30):
     """-> (records, skipped): records of messages addressed to listings@, skipped = count dropped by the To re-check / DRAFT / SENT."""
     q = check_query(query)
     res = gog(gog_argv("gmail", "search", q, "-j", "--max=%d" % max_threads))
     recs, skipped = [], 0
     hosts = directory_hosts()
-    for t in res.get("threads", []):
+    # t_b0067fd2: a gog SOFT error (rc 0, but an `error` key or no result shape) is not a read. It raises here, so main() writes no heartbeat and the guard never calls the mailbox read.
+    # The real empty result is {"nextPageToken": "", "threads": []} (one read-only gog search that matched nothing, 2026-12-30): the shape is present and the list is empty.
+    if not isinstance(res, dict) or res.get("error") or not isinstance(res.get("threads"), list):
+        raise SoftError("gog search gave no result shape (keys: %s)" % ",".join(sorted(res)[:6]) if isinstance(res, dict) else "gog search gave no result shape")
+    for t in res["threads"]:
         th = gog(gog_argv("gmail", "thread", "get", t["id"], "-j"))
+        if not isinstance(th, dict) or th.get("error"):
+            raise SoftError("gog thread get gave an error")
         th = th.get("thread", th)
         for m in th.get("messages", []):
             lids = m.get("labelIds", [])
