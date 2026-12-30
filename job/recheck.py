@@ -151,7 +151,7 @@ class PageStore:
                 if not os.path.exists(p2): return Page(0, url, "", err="replay: no saved page", limited=None)
                 p = p2
             d = json.load(open(p, encoding="utf-8"))
-            return Page(d["status"], d["final"], d["text"], d["links"], d["err"], d["html"], d.get("limited"), d.get("unstable"))
+            return Page(d["status"], d["final"], d["text"], d["links"], d["err"], d["html"], d.get("limited"), d.get("unstable"), limited_scope=d.get("limited_scope"))   # t_1e47883f: no key (saved before the scope existed) = a limited page is final
         return read
 
 

@@ -134,20 +134,21 @@ HN_TEXT = "Alder Solutions Consulting\n900 Old Rd\nLouisville, KY 40202\n(502) 5
 
 class Seen:
     reqs = []   # (domain, route)
+    urls = []   # (url, route)
 
 def weekly(chrome_cf):
     """One weekly discovery over yellowpages.com + superpages.com for SCC with fake transports behind guard_fetchers. -> (rows, requests, guard, walls)"""
-    Seen.reqs = []
+    Seen.reqs = []; Seen.urls = []
     class FakeHttp:
         name = "http"; block = None
         def fetch(self, url, label=""):
-            Seen.reqs.append((SG.domain_of(url), "plain"))
+            Seen.reqs.append((SG.domain_of(url), "plain")); Seen.urls.append((url, "plain"))
             return core.Result(200, url, CFP, [])
     class FakeChrome:
         name = "chrome"; block = None; caption = ""
         def __init__(self, ctx=None, human=True, rec=None): pass
         def fetch(self, url, label=""):
-            Seen.reqs.append((SG.domain_of(url), "chrome"))
+            Seen.reqs.append((SG.domain_of(url), "chrome")); Seen.urls.append((url, "chrome"))
             if chrome_cf: return core.Result(200, url, CFP, [])
             return core.Result(200, url, HN_TEXT if "000001" in url else GOOD, [])
     class Ctx:
@@ -173,19 +174,22 @@ def weekly(chrome_cf):
         (D.DIRS, D.BIZS, D.OUT, D.HttpFetcher, D.ChromeFetcher, D.OwnedChrome, D.sync_playwright, D.IDENT, D.mapnap.lookup, D.own_search_box, D.GUARD) = saved
         undo(); D.KNOWN.clear(); D.SETTLED.clear(); D.TRIED.clear()
     rows = [json.loads(l) for l in open(out, encoding="utf-8")]
+    globals()["LAST_URLS"] = list(Seen.urls)
     return rows, list(Seen.reqs), guard, lines(os.path.join(logs, "site-walls.jsonl"))
 
 def count(reqs, dom, route): return sum(1 for r in reqs if r == (dom, route))
 
 rows8, reqs8, g8, walls8 = weekly(chrome_cf=False)
 hn8 = [r for r in rows8 if r["kind"] == "hardneg"]
+HN_REQ = [u for u, rt in LAST_URLS if rt == "chrome" and u in HARDNEG]; HN_PLAIN = [u for u, rt in LAST_URLS if rt == "plain"]
 check("A8 plain route: Cloudflare text on yellowpages.com and superpages.com, Chrome reads the pages", len(hn8) == 2, str([(r["dir"], r["status"]) for r in hn8]))
 check("A8 both hard negatives are `rejected`", [r["status"] for r in hn8] == ["rejected", "rejected"], str([(r["dir"], r["status"], r.get("err")) for r in hn8]))
 check("A8 judge.hard_negative_ok is true", judge.hard_negative_ok(rows8, "000001") is True)
 check("A8 the hardneg rows carry err (null when the read worked)", all("err" in r and r["err"] is None for r in hn8), str(hn8))
 check("A8 exactly 1 plain request per domain (the wall refuses the other plain reads)", count(reqs8, YP, "plain") == 1 and count(reqs8, SP, "plain") == 1, str(reqs8))
 hn_chrome = {d: sum(1 for r in reqs8 if r == (d, "chrome")) for d in (YP, SP)}
-check("A8 Chrome reads each domain (ladder + 1 hard negative each)", all(hn_chrome[d] >= 2 for d in hn_chrome), str(hn_chrome))
+check("A8 Chrome reads each domain exactly 4 times (ladder 3 + 1 hard negative)", all(hn_chrome[d] == 4 for d in hn_chrome), str(hn_chrome))
+check("A8 each hard-negative URL requested exactly once, on Chrome, never on plain", all(HN_REQ.count(u) == 1 for u in HARDNEG) and all(u not in HN_PLAIN for u in HARDNEG), str((HN_REQ, HN_PLAIN)))
 check("A8 walls: two plain-scope lines, no all-scope line", sorted((w["domain"], w["scope"], w["route"]) for w in walls8) == [(SP, "plain", "plain"), (YP, "plain", "plain")], str(walls8))
 print("A8 COUNTS plain: yellowpages.com=%d superpages.com=%d | chrome: yellowpages.com=%d superpages.com=%d (ladder %d + 1 hardneg each) | total=%d" % (
     count(reqs8, YP, "plain"), count(reqs8, SP, "plain"), hn_chrome[YP], hn_chrome[SP], hn_chrome[YP] - 1, len(reqs8)), flush=True)
@@ -295,11 +299,104 @@ check("A10 map boxes pass route chrome to reserve and wall", seen == [("reserve"
 import build_proof as BP
 seen.clear(); BP.guarded_goto(types.SimpleNamespace(goto=lambda *a, **k: types.SimpleNamespace(status=200)), g, "yelp.com", "https://www.yelp.com/")
 check("A10 build_proof passes route chrome to reserve", seen == [("reserve", "chrome")], str(seen))
-src = open(os.path.join(HERE, "..", "job", "discover.py"), encoding="utf-8").read()
-check("A10 own-search box passes route chrome to reserve", 'GUARD.reserve(d, key="own-search-" + b, route="chrome")' in src)
 vs = open(os.path.join(HERE, "..", "job", "verify_send.py"), encoding="utf-8").read()
 vr = [l for l in vs.splitlines() if "guard().reserve(" in l]
 check("A10 verify_send names no route (transport unknown at the call): never looser than today", len(vr) == 2 and all("route=" not in l for l in vr), str(vr))
+
+# ==== round 2 (review comment 979) =========================================================================================
+
+# ---- R1 --replay keeps the scope: same verdict and same via as the live run ----------------------------------------------
+def run_store(plain, chrome, guard, store, rows=None):
+    p = os.path.join(tempfile.mkdtemp(dir=TMP), "q.json")
+    json.dump({"canonical": CANON, "fix_queue": rows or [row("r1", "a.example", "live", U)]}, open(p, "w")); db = FakeDB()
+    rec = lambda *a, **k: T.record_transition(*a, portal=db, activities=db, verification=db, directories=db, **k)
+    return R.recheck(json.load(open(p)), IDENT, plain=plain, chrome=chrome, record=rec, db=db, queue_path=p, today=DAY, guard=guard, include_live=True, use_chrome=True, store=store)
+
+pages = os.path.join(TMP, "pages-r1")
+g, lg = fresh_guard(); g.wall("a.example", "Cloudflare wall", route="plain")
+calls, plain, chrome = readers()
+live = run_store(plain, chrome, g, R.PageStore(pages))
+saved = {f: json.load(open(os.path.join(pages, f), encoding="utf-8")) for f in sorted(os.listdir(pages))}
+check("R1 live run, plain cooled: Chrome read only, verdict match via chrome", calls == ["chrome"] and live[0]["verdict"] == "match" and live[0].get("via") == "chrome", str((calls, live[0]["verdict"], live[0].get("via"))))
+check("R1 the saved plain page carries limited_scope plain", any(f.startswith("plain-") and j.get("limited_scope") == "plain" for f, j in saved.items()), str({f: j.get("limited_scope") for f, j in saved.items()}))
+rs = R.PageStore(pages, replay=True)
+rep = run_store(rs.replaying("plain"), rs.replaying("chrome"), None, None)
+check("R1 replay of that folder: same verdict and same via as the live run", rep[0]["verdict"] == live[0]["verdict"] and rep[0].get("via") == live[0].get("via"), str((rep[0]["verdict"], rep[0].get("via"), live[0]["verdict"], live[0].get("via"))))
+# a page saved before the scope existed (no limited_scope key): a limited page is final, the Chrome file is never read
+old = os.path.join(TMP, "pages-r1-legacy"); os.makedirs(old)
+pth = R.PageStore(old, replay=True)._path("plain", U)
+json.dump({"url": U, "status": 0, "final": U, "text": "", "links": [], "err": "site guard: cooldown", "html": None, "limited": "cooldown until tomorrow", "unstable": None}, open(pth, "w", encoding="utf-8"))
+json.dump({"url": U, "status": 200, "final": U, "text": GOOD, "links": [], "err": None, "html": None, "limited": None, "unstable": None}, open(pth.replace("plain-", "chrome-"), "w", encoding="utf-8"))
+rs2 = R.PageStore(old, replay=True); chrome_reads = []
+rd = rs2.replaying("chrome")
+rep2 = run_store(rs2.replaying("plain"), lambda u, *a, **k: (chrome_reads.append(u), rd(u, *a, **k))[1], None, None)
+check("R1 legacy saved page (limited, no limited_scope) replays rate-limited and the Chrome file is not read", rep2[0]["verdict"] == "rate-limited" and chrome_reads == [], str((rep2[0]["verdict"], chrome_reads)))
+
+# ---- R2 a walled SEARCH page: the wall is the route that produced the page (Chrome) -> scope all -----------------------------
+for label, dom in (("bbb.org search", "bbb.org"), ("search_url_for search", "us-business.info")):
+    g, lg = fresh_guard()
+    calls = []
+    def plain(u, *a, **k): calls.append(("plain", u)); return R.Page(403, u, "", err="HTTP 403")
+    def chrome(u, *a, **k): calls.append(("chrome", u)); return R.Page(200, u, CFP)
+    r_ = row("s1", dom, "live", None, listing_url=None, evidence_url=None)
+    res, pq, db = run([r_], plain, chrome, g)
+    w = lines(os.path.join(lg, "site-walls.jsonl"))
+    check("R2 %s: Chrome search page is Cloudflare text -> rate-limited" % label, res[0]["verdict"] == "rate-limited" and [c[0] for c in calls] == ["plain", "chrome"], str((res[0]["verdict"], calls)))
+    check("R2 %s: one wall line, route chrome, scope all" % label, len(w) == 1 and w[0]["route"] == "chrome" and w[0]["scope"] == "all" and w[0]["domain"] == dom, str(w))
+    check("R2 %s: both routes refused after it" % label, not g.reserve(dom, key="k1", route="plain")["ok"] and not g.reserve(dom, key="k2", route="chrome")["ok"])
+
+# ---- R3 build_proof.main: the challenge-page wall names the Chrome route ---------------------------------------------------
+class _BPage:
+    url = "https://www.yelp.com/"
+    def evaluate(self, *a, **k): return "UA"
+    def goto(self, url, **k): return types.SimpleNamespace(status=200)
+    def wait_for_timeout(self, *a, **k): pass
+    def inner_text(self, *a, **k): return CFP
+    def content(self): return ""
+    def screenshot(self, **k): pass
+    def title(self): return "t"
+    def close(self): pass
+class _BCtx:
+    cdp_url = "fixture"
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+class _BPw:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    @property
+    def chromium(self): return self
+    def connect_over_cdp(self, u): return types.SimpleNamespace(contexts=[types.SimpleNamespace(new_page=lambda: _BPage())])
+_had_bc = "build_chrome" in sys.modules; _old_bc = sys.modules.get("build_chrome"); _spw = sys.modules["playwright.sync_api"].sync_playwright
+sys.modules["build_chrome"] = types.SimpleNamespace(build_chrome=lambda *a, **k: _BCtx())
+sys.modules["playwright.sync_api"].sync_playwright = lambda: _BPw()
+import build_proof as BP
+_ts = BP.time.sleep; BP.time.sleep = lambda *a, **k: None; _wc = sys.modules["owned_chrome"].window_count; sys.modules["owned_chrome"].window_count = lambda *a, **k: 0
+g, lg = fresh_guard()
+try: BP.main(os.path.join(TMP, "bp-out"), guard=g)
+finally:
+    BP.time.sleep = _ts; sys.modules["owned_chrome"].window_count = _wc; sys.modules["playwright.sync_api"].sync_playwright = _spw
+    if _had_bc: sys.modules["build_chrome"] = _old_bc
+    else: sys.modules.pop("build_chrome", None)
+w = [x for x in lines(os.path.join(lg, "site-walls.jsonl")) if x["domain"] == "yelp.com"]
+check("R3 build_proof.main challenge page: one wall line for yelp.com, route chrome, scope all", len(w) == 1 and w[0]["route"] == "chrome" and w[0]["scope"] == "all", str(w))
+check("R3 ... and both routes are refused after it", not g.reserve("yelp.com", key="z1", route="plain")["ok"] and not g.reserve("yelp.com", key="z2", route="chrome")["ok"])
+
+# ---- R5 own-search box: behaviour, not source text -------------------------------------------------------------------------
+class _Sentinel(Exception): pass
+class _SCtx:
+    def __init__(self): self.new_page_calls = 0
+    def new_page(self): self.new_page_calls += 1; raise _Sentinel()
+_sg = D.GUARD
+try:
+    g, lg = fresh_guard(); g.wall("hotfrog.com", "Cloudflare wall", route="plain"); D.GUARD = g; cx = _SCtx(); got = None
+    try: D.own_search_box(cx, None, "hotfrog.com", "SCC", "t")
+    except _Sentinel: got = "sentinel"
+    check("R5 own-search, plain cooled: the reserve (route chrome) is granted, the Chrome page is opened", got == "sentinel" and cx.new_page_calls == 1, str((got, cx.new_page_calls)))
+    g, lg = fresh_guard(); g.wall("hotfrog.com", "Cloudflare wall", route="chrome"); D.GUARD = g; cx = _SCtx()
+    r_ = D.own_search_box(cx, None, "hotfrog.com", "SCC", "t")
+    check("R5 own-search, scope all: refused with site-guard:, no page opened", cx.new_page_calls == 0 and str(r_[2]).startswith("site-guard:"), str((cx.new_page_calls, r_[2])))
+finally: D.GUARD = _sg
+
 
 print("%d/%d passed" % (sum(ok), len(ok)))
 sys.exit(0 if all(ok) else 1)
