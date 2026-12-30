@@ -5,6 +5,7 @@ import io, json, os, subprocess, sys, tempfile, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 JOB = os.path.join(HERE, "..", "job")
 sys.path.insert(0, JOB)
+os.environ["CE_PORTAL_ENV"] = os.path.join(HERE, "no-such-portal.env")   # t_827a0998: capsolver_solve now reaches the send guard (-> transitions -> portal): fail closed, never the prod portal
 import urllib.request
 def _no_net(*a, **k): raise AssertionError("network call attempted")
 urllib.request.urlopen = _no_net

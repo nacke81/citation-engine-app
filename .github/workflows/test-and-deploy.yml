@@ -315,6 +315,8 @@ jobs:
         run: python tests/verify_dom_test.py
       - name: Verify Now DOM landed mutations (each selector rule, visible/enabled, exclusions, DOM ignored)
         run: python tests/verify_dom_test.py --mutations
+      - name: Vendor reply reaches its row; no follow-up send over an unread reply (t_827a0998)
+        run: python tests/vendor_reply_test.py
       - name: Leak check with planted control
         run: python tests/leak_check.py
 
