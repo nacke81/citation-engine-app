@@ -229,9 +229,11 @@ t0 = time.time(); cb8 = run_step(big8); secs8 = time.time() - t0
 bb8 = body_of(cb8[0]) if cb8 else ""
 check("T1 8 rows with five 40,000-char fields build a card in under 5 s", bool(cb8) and secs8 < 5, "%.2f s" % secs8)
 check("T1b the slow card still names all 8 rows, caps every field and fits the argv cap", bool(cb8) and bb8.count("- row id") == 8 and "D0" * 150 not in bb8 and units(cb8[0][0]) <= DR.ARGV_CAP, "units %s" % (units(cb8[0][0]) if cb8 else None))
-t0 = time.time(); _x = DR._EMAIL.sub("", "a" * 40000); secs_e = time.time() - t0
+t0 = time.time(); _x = DR._scrub_email("a" * 40000); secs_e = time.time() - t0
 check("T2 the email scrub is linear on a long run of address characters (no @)", secs_e < 1, "%.3f s" % secs_e)
 check("T2b the email scrub still removes an address, also behind a long run", DR._clean("x" * 3000 + " mail bob.smith@example.com now") == "x" * 3000 + " mail [email removed] now" and DR._clean("a@b.co") == "[email removed]")
+check("T2c two addresses glued by a local-part character are both scrubbed (same as bbc8967)", DR._clean("mailto:alice@ex.com%2Cbob@ex.org") == "mailto:[email removed][email removed]" and DR._clean("alice@ex.com+bob@ex.com") == "[email removed][email removed]", repr(DR._clean("alice@ex.com+bob@ex.com")))
+check("T2d the same for - _ and a digit, and a chained a@b.co1x@d.ef", DR._clean("alice@ex.com-bob@ex.com") == "[email removed][email removed]" and DR._clean("alice@ex.com_bob@ex.com") == "[email removed][email removed]" and DR._clean("a@b.co1x@d.ef") == "[email removed][email removed]" and DR._clean("a@b.co@") == "[email removed]@", repr(DR._clean("a@b.co1x@d.ef")))
 
 # ---- kept behaviour
 os.environ["CE_NO_CARDS"] = "1"; k = []
