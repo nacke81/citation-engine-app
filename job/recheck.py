@@ -337,6 +337,14 @@ def osm_fetch(url, getter=None):
     return Page(200, url, "\n".join(l for l in lines if l))
 
 
+def rendered_listing_403(page, canonical):
+    """t_60bc57bc: Localstar answers the rendered (Chrome) document HTTP 403 yet serves the whole listing, revealed phone included. A bare 403 is not a wall when
+    the page has no wall text and carries the canonical business's own block: the read stays usable. Only 403; 401 / 429 / 5xx and any wall text stay walls."""
+    if canonical is None or page.status != 403 or page.err or len((page.text or "").strip()) < 200: return False
+    if WALL_RE.search(page.text[:4000]) or CF_WALL_RE.search(page.text[:4000]): return False
+    return bool(read_block(page.text, canonical))
+
+
 def get_page(url, plain=None, chrome=None, canonical=None):
     """Plain GET first. The rendered (Chrome) read when the plain page is walled, shows no block for the canonical name, or (t_03a74bae) does not read as a full
     `match`: a plain page with the name block but no street is the server-side shell of a JS listing; keeping it made a dry run and a --write run disagree
@@ -352,7 +360,7 @@ def get_page(url, plain=None, chrome=None, canonical=None):
     if chrome is None:
         return page, "plain"
     cp = chrome(url)
-    return (cp if not walled(cp) or walled(page) else page), "chrome"
+    return (cp if not walled(cp) or rendered_listing_403(cp, canonical) or walled(page) else page), "chrome"
 
 
 SEVERITY = ("mismatch", "not-public", "nap-incomplete", "unreadable")   # which non-match verdict wins when the repeat reads disagree

@@ -199,6 +199,8 @@ jobs:
         run: python tests/recheck_phone_test.py
       - name: Recheck reads a phone behind a Show phone click (localstar fixture, slow reveal, 403, wrong number, masked prefix never a match; t_60bc57bc)
         run: python tests/recheck_reveal_test.py
+      - name: Recheck keeps a rendered HTTP 403 listing that shows our block, saved Localstar page (t_60bc57bc round 2)
+        run: python tests/recheck_localstar_page_test.py
       - name: Recheck reads signed out (fresh context, never the signed-in profile)
         run: python tests/recheck_signedout_test.py
       - name: Recheck subdomain-root permalink (t_d99f99ea)
