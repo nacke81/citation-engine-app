@@ -9,7 +9,7 @@ a row was looked at only when someone cut a dated card. This module reads the qu
 Runs inside two runs that already exist (no new scheduled task): postcard_step.main (11:00 and 23:00 job) files cards; the weekly run (job/run.py) files cards and
 also prints and writes the undated report. It never reads a Directory, a mailbox or the portal, and never writes the queue.
 """
-import datetime, hashlib, json, os, re, subprocess, sys
+import datetime, hashlib, json, os, re, subprocess, sys, unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -26,7 +26,12 @@ REVIEWER = "".join(["na", "ck", "e-me", "dia"])   # Hermes profile that runs `ka
 _card_runner = None   # tests inject a fake; None means subprocess.run
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
-_CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+_SURR = re.compile("[\ud800-\udfff]")   # a lone surrogate (a valid pair is one astral character already, never two of these)
+_SECRET = re.compile(r"\b(?:(?:sk|pk|rk)[-_](?:live|test)[-_][A-Za-z0-9]{8,}|ghp_[A-Za-z0-9]{20,}|xox[abposr]-[A-Za-z0-9-]{10,})\b")
+NOTE_CAP = 1500        # chars per history note in a card body (t_b7f9a80f F3)
+NOTE_CUT = " [cut]"
+ARGV_CAP = 24000       # chars of the whole joined argv; Windows allows 32767 for a command line
+UNREADABLE = "unreadable row"
 
 # The fixed rules block every due-rows card carries. docs/due-rows-card.md quotes the same lines; a test keeps the two equal.
 RULES = (
@@ -49,13 +54,18 @@ def _valid_date(v):
         return False
 
 
+def _dicts(row):
+    h = row.get("history")
+    return [x for x in h if isinstance(x, dict)] if isinstance(h, list) else []
+
+
 def last_note(row):
-    h = [x for x in (row.get("history") or []) if isinstance(x, dict)]
+    h = _dicts(row)
     return str(h[-1].get("note") or "") if h else ""
 
 
 def _last_hist(row, key):
-    for x in reversed([x for x in (row.get("history") or []) if isinstance(x, dict)]):
+    for x in reversed(_dicts(row)):
         if x.get(key): return x[key]
     return None
 
@@ -70,33 +80,69 @@ def due_rows(code, queue, today):
     for _k, _kind, rows in T._row_lists(queue or {}):
         for r in rows:
             if not isinstance(r, dict) or not r.get("id") or r.get("state") != STATE: continue
-            if W.is_stopped(r): continue
-            raw = r.get("recheck_due")
-            item = {"id": str(r["id"]), "directory": r.get("directory"), "recheck_due": None if raw in (None, "") else str(raw), "malformed": False,
-                    "reason_code": r.get("reason_code") or _last_hist(r, "reason_code"), "evidence_url": r.get("evidence_url") or _last_hist(r, "evidence_url"),
-                    "note": last_note(r)}
-            if raw in (None, ""):
-                undated.append(item)
-            elif not _valid_date(raw):
-                item["malformed"] = True
-                due.append(item)
-            elif str(raw) <= today:
-                due.append(item)
+            try:   # one row that cannot be read must not hide the rows beside it (F2)
+                if W.is_stopped(r): continue
+                raw = r.get("recheck_due")
+                item = {"id": str(r["id"]), "directory": r.get("directory"), "recheck_due": None if raw in (None, "") else str(raw), "malformed": False,
+                        "reason_code": r.get("reason_code") or _last_hist(r, "reason_code"), "evidence_url": r.get("evidence_url") or _last_hist(r, "evidence_url"),
+                        "note": last_note(r)}
+                if raw in (None, ""):
+                    undated.append(item)
+                elif not _valid_date(raw):
+                    item["malformed"] = True
+                    due.append(item)
+                elif str(raw) <= today:
+                    due.append(item)
+            except Exception:
+                due.append({"id": str(r.get("id")), "directory": None, "recheck_due": None, "malformed": True, "reason_code": UNREADABLE, "evidence_url": None, "note": ""})
     due.sort(key=lambda i: (i["malformed"] is False, i["recheck_due"] or "", i["id"]))   # a malformed date is named first, then oldest first
+    due = _first_per_id(due)
     undated.sort(key=lambda i: i["id"])
     return due, undated
 
 
+def _first_per_id(items):
+    """One entry per id; the first in the given order wins (F6): a row listed in two lists is one row."""
+    seen, out = set(), []
+    for i in items:
+        if i["id"] in seen: continue
+        seen.add(i["id"])
+        out.append(i)
+    return out
+
+
 def digest_key(code, due):
-    """due-rows:<code>:<first 12 hex of sha256 over the sorted '<id>|<recheck_due>' lines>. The same set of due rows gives the same key on any day;
-    a new row, or a re-dated row, gives a new one. Queue order does not matter."""
-    lines = sorted("%s|%s" % (i["id"], i["recheck_due"]) for i in due)
-    return "due-rows:%s:%s" % (code, hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:12])
+    """due-rows:<code>:<first 12 hex of sha256 over json.dumps(sorted([[id, recheck_due], ...]), ensure_ascii=True)>. JSON, not an 'id|date' join, so no id
+    or date can fake the delimiter. One entry per id (the first wins). The same set of due rows gives the same key on any day; a new row, or a re-dated
+    row, gives a new one. Queue order does not matter. A lone surrogate is U+FFFD before hashing."""
+    firsts = _first_per_id(sorted(due, key=lambda i: (i.get("malformed") is not True, i["recheck_due"] or "", i["id"])))
+    pairs = sorted([_surr(i["id"]), _surr(i["recheck_due"])] for i in firsts)
+    return "due-rows:%s:%s" % (code, hashlib.sha256(json.dumps(pairs, ensure_ascii=True).encode("utf-8")).hexdigest()[:12])
+
+
+def _surr(v):
+    return None if v is None else _SURR.sub("\ufffd", str(v))
+
+
+def _drop_char(c):
+    return c not in "\n\t" and (unicodedata.category(c) in ("Cc", "Cf") or c in "\u0085\u2028\u2029")
 
 
 def _clean(s):
-    s = _CTRL.sub(" ", str(s))
-    return _EMAIL.sub("[email removed]", s)   # a card body carries no mailbox address, even when a history note does
+    s = _SURR.sub("\ufffd", str(s))
+    s = "".join(c for c in s if not _drop_char(c))   # Cc and Cf (bidi, zero width, BOM, C0, DEL, NEL) and LS/PS go; newline and tab stay
+    s = _EMAIL.sub("[email removed]", s)   # a card body carries no mailbox address, even when a history note does
+    return _SECRET.sub("[secret removed]", s)   # nor a key-shaped token; phones stay, by spec
+
+
+def _line(s):
+    """_clean, then one line: every newline run reads ' / ', so no field can start a line of its own."""
+    return re.sub(r"(?:[ \t]*\n)+[ \t]*", " / ", _clean(s).strip())
+
+
+def _note(s):
+    n = _line(s)
+    return n if len(n) <= NOTE_CAP else n[:NOTE_CAP - len(NOTE_CUT)] + NOTE_CUT
 
 
 PAUSE_LINE = "Created blocked: %s delivery is paused. Nate rules on each row; no worker runs this card until then."
@@ -111,13 +157,20 @@ def card_title(code, today, n, prefix=""):
     return "%s%s due rows %s: %d parked rows are due for a recheck" % (prefix or "", code, today, n)
 
 
-def card_body(code, due, blocked=False):
+def card_body(code, due, blocked=False, full=None, listed=None):
+    """full: how many rows (from the top) carry their note; the next ones, up to `listed`, are one short line each (argv cap)."""
+    full = len(due) if full is None else full
+    listed = len(due) if listed is None else listed
     out = ([PAUSE_LINE % code, ""] if blocked else []) + ["%s: %d parked (needs-human) rows have a recheck_due that is today or earlier. The last history note of each row is the rule for its date." % (code, len(due)), ""]
-    for i in due:
+    for i in due[:full]:
         out.append("- row %s | Directory %s | due %s%s | reason code %s | evidence %s" % (
-            _clean(i["id"]), _clean(i["directory"] or "none"), _clean(i["recheck_due"]), " (MALFORMED date, not YYYY-MM-DD)" if i["malformed"] else "",
-            _clean(i["reason_code"] or "none"), _clean(i["evidence_url"] or "none")))
-        out.append("  last note: " + _clean(i["note"] or "(no history note)"))
+            _line(i["id"]), _line(i["directory"] or "none"), _line(i["recheck_due"]), " (MALFORMED date, not YYYY-MM-DD)" if i["malformed"] else "",
+            _line(i["reason_code"] or "none"), _line(i["evidence_url"] or "none")))
+        out.append("  last note: " + _note(i["note"] or "(no history note)"))
+    if listed > full:
+        out += ["", "More rows, id | directory | recheck_due:"] + ["%s | %s | %s" % (_line(i["id"]), _line(i["directory"] or "none"), _line(i["recheck_due"])) for i in due[full:listed]]
+        out.append("%d more rows listed without notes (argv cap)" % (listed - full))
+    if len(due) > listed: out.append("%d more rows not listed at all (argv cap)" % (len(due) - listed))
     out += ["", "Rules for this card:"] + ["%d. %s" % (n, t.replace("{REVIEWER}", REVIEWER)) for n, t in enumerate(RULES, 1)]
     out += ["", "This card is opened by job/due_rows.py from the queue file alone. Details: docs/due-rows-card.md."]
     return "\n".join(out)
@@ -131,12 +184,30 @@ def _hermes_exe():
 
 def card_argv(code, due, today, cfg, exe=None):
     """argv for the Kanban card on board citations (postcard_step.card_argv pattern). One card per business and per set of due rows (idempotency key)."""
-    title = _clean(card_title(code, today, len(due), cfg.get("title_prefix", "")))
+    title = _line(card_title(code, today, len(due), cfg.get("title_prefix", "")))
     blocked = cfg.get("initial_status") == "blocked"   # the switch for a client pause: no worker spawns on a blocked card
-    argv = [exe or _hermes_exe(), "-p", REVIEWER, "kanban", "--board", BOARD, "create", title, "--assignee", assignee_of(cfg), "--workspace", "scratch",
-            "--idempotency-key", digest_key(code, due), "--body", card_body(code, due, blocked)]
-    if blocked: argv += ["--initial-status", "blocked"]
-    return argv
+    key = digest_key(code, due)
+    def build(full, listed):
+        a = [exe or _hermes_exe(), "-p", REVIEWER, "kanban", "--board", BOARD, "create", title, "--assignee", assignee_of(cfg), "--workspace", "scratch",
+             "--idempotency-key", key, "--body", card_body(code, due, blocked, full, listed)]
+        if blocked: a += ["--initial-status", "blocked"]
+        return a
+    fits = lambda a: len(" ".join(a)) <= ARGV_CAP
+    n = len(due)
+    if fits(build(n, n)): return build(n, n)
+    # over the cap (F3): the first rows keep their notes, the rest are listed as id | directory | recheck_due; if even that is too long, name how many are left out
+    lo, hi = 0, n
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if fits(build(mid, n)): lo = mid
+        else: hi = mid - 1
+    if fits(build(lo, n)): return build(lo, n)
+    lo, hi = 0, n
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if fits(build(0, mid)): lo = mid
+        else: hi = mid - 1
+    return build(0, lo)
 
 
 def file_card(code, due, today, cfg, runner=None, log=print):
@@ -145,7 +216,7 @@ def file_card(code, due, today, cfg, runner=None, log=print):
         log("DUE ROWS %s: card skipped (CE_NO_CARDS)" % code)
         return False
     try:
-        (runner or _card_runner or subprocess.run)(card_argv(code, due, today, cfg), capture_output=True, timeout=CARD_TIMEOUT_SECONDS, check=True)
+        (runner or _card_runner or subprocess.run)(card_argv(code, due, today, cfg), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=CARD_TIMEOUT_SECONDS, check=True)   # no pipe a grandchild could hold open (F1)
         log("DUE ROWS %s: card filed or already open (%s), %d rows" % (code, digest_key(code, due), len(due)))
         return True
     except BaseException as e:

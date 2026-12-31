@@ -88,7 +88,7 @@ Q6 = copy.deepcopy(Q2)
 for r in Q6["fix_queue"]:
     if r["id"] == "r-earlier": r["recheck_due"] = "2027-02-01"
 check("K5 a row re-dated into the future leaves the set: smaller set, new key", K(DR.due_rows("XX", Q6, TODAY)[0]) != K(a) and "r-earlier" not in ids(DR.due_rows("XX", Q6, TODAY)[0]))
-check("K6 the key is the documented digest", K(a) == "due-rows:XX:" + hashlib.sha256("\n".join(sorted("%s|%s" % (i["id"], i["recheck_due"]) for i in a)).encode()).hexdigest()[:12])
+check("K6 the key is the documented digest", K(a) == "due-rows:XX:" + hashlib.sha256(json.dumps(sorted([i["id"], i["recheck_due"]] for i in a), ensure_ascii=True).encode()).hexdigest()[:12])   # t_b7f9a80f: JSON digest, not an id|date join
 check("K7 the key differs per business", DR.digest_key("XX", a) != DR.digest_key("YY", a))
 
 # ---- argv, title, body
