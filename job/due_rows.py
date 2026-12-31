@@ -99,6 +99,9 @@ def _clean(s):
     return _EMAIL.sub("[email removed]", s)   # a card body carries no mailbox address, even when a history note does
 
 
+PAUSE_LINE = "Created blocked: %s delivery is paused. Nate rules on each row; no worker runs this card until then."
+
+
 def assignee_of(cfg):
     """The config alias `reviewer` is the review seat (REVIEWER); any other value is a profile name as written. The literal seat name stays out of config files (leak check)."""
     return REVIEWER if cfg["assignee"] == "reviewer" else cfg["assignee"]
@@ -108,8 +111,8 @@ def card_title(code, today, n, prefix=""):
     return "%s%s due rows %s: %d parked rows are due for a recheck" % (prefix or "", code, today, n)
 
 
-def card_body(code, due):
-    out = ["%s: %d parked (needs-human) rows have a recheck_due that is today or earlier. The last history note of each row is the rule for its date." % (code, len(due)), ""]
+def card_body(code, due, blocked=False):
+    out = ([PAUSE_LINE % code, ""] if blocked else []) + ["%s: %d parked (needs-human) rows have a recheck_due that is today or earlier. The last history note of each row is the rule for its date." % (code, len(due)), ""]
     for i in due:
         out.append("- row %s | Directory %s | due %s%s | reason code %s | evidence %s" % (
             _clean(i["id"]), _clean(i["directory"] or "none"), _clean(i["recheck_due"]), " (MALFORMED date, not YYYY-MM-DD)" if i["malformed"] else "",
@@ -129,8 +132,11 @@ def _hermes_exe():
 def card_argv(code, due, today, cfg, exe=None):
     """argv for the Kanban card on board citations (postcard_step.card_argv pattern). One card per business and per set of due rows (idempotency key)."""
     title = _clean(card_title(code, today, len(due), cfg.get("title_prefix", "")))
-    return [exe or _hermes_exe(), "-p", REVIEWER, "kanban", "--board", BOARD, "create", title, "--assignee", assignee_of(cfg), "--workspace", "scratch",
-            "--idempotency-key", digest_key(code, due), "--body", card_body(code, due)]
+    blocked = cfg.get("initial_status") == "blocked"   # the switch for a client pause: no worker spawns on a blocked card
+    argv = [exe or _hermes_exe(), "-p", REVIEWER, "kanban", "--board", BOARD, "create", title, "--assignee", assignee_of(cfg), "--workspace", "scratch",
+            "--idempotency-key", digest_key(code, due), "--body", card_body(code, due, blocked)]
+    if blocked: argv += ["--initial-status", "blocked"]
+    return argv
 
 
 def file_card(code, due, today, cfg, runner=None, log=print):

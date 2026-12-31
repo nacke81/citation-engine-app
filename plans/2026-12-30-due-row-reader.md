@@ -18,3 +18,7 @@ Build:
 Proof: dry run on copies of the two live queues; two mutants (drop `needs-human` filter, drop date compare); full CI python list; md5 of six live files before and after.
 
 Hard no kept: queue files read only, no Directory traffic, no runtime clone, no live guard or ledger write, no new scheduled task, no merge, one push, no force.
+
+## Round 2 (t_941fd06c, 2026-12-30 evening)
+
+Nate ruling: the SCC pause was lifted, so scc.json routes to citation-submitter with an empty prefix. Kept an optional `initial_status: blocked` switch in due_rows_card (validated; card_argv adds --initial-status blocked; body first line names the business). Tests G1b, G2, G2b, G5, G5b, G6; mutant: drop the flag, G2 goes red.

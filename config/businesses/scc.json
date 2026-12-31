@@ -13,7 +13,7 @@
   "nate_release": false,
   "record_existing": true,
   "queue_overlay": true,
-  "due_rows_card": {"assignee": "reviewer", "title_prefix": "PAUSED (SCC pause): "},
+  "due_rows_card": {"assignee": "citation-submitter", "title_prefix": ""},
   "mail_reader": "listings",
   "browser_profile": "build-profile",
   "browser_port": 9333

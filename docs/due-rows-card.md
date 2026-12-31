@@ -17,10 +17,14 @@ A parked (`needs-human`) queue row can carry `recheck_due`. Before this page's c
 ## Config
 
 ```
-"due_rows_card": {"assignee": "<hermes profile>", "title_prefix": "<text or empty>"}
+"due_rows_card": {"assignee": "<hermes profile>", "title_prefix": "<text or empty>", "initial_status": "blocked"}
 ```
 
-NM: assignee `citation-submitter`. SCC: assignee `reviewer` (the alias for the review seat: job/due_rows.py maps it to REVIEWER, the profile that reads board citations; the literal name is kept out of config by the leak check), prefix `PAUSED (SCC pause): ` (SCC delivery is paused and Nate rules on SCC due rows). A business with no key files no card and logs one line.
+NM and SCC: assignee `citation-submitter`, empty prefix, no `initial_status` (SCC citation rows are live work again since the pause was lifted on 2026-12-30). A business with no key files no card and logs one line.
+
+## The pause switch
+
+To pause a business's due-row cards, set `"initial_status": "blocked"` in its `due_rows_card` (and, if wanted, a different assignee and a title prefix such as `PAUSED (<BIZ> pause): `). The card is then created blocked (`--initial-status blocked`), its body starts with `Created blocked: <BIZ> delivery is paused. Nate rules on each row; no worker runs this card until then.`, and no worker spawns on it. The only allowed values are `"blocked"` or no key at all; `businesses.validate_intake` refuses anything else. Remove the key when the pause ends.
 
 ## Rules block (every due-rows card carries these lines, numbered)
 

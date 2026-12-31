@@ -169,7 +169,17 @@ check("G1 NM routes to citation-submitter, no prefix", nm_argv[nm_argv.index("--
 calls.clear()
 DR.step(today=TODAY, runner=fake, log=log, codes=["SCC"], loader=loader_of(Q2))
 scc_argv = calls[0][0]
-check("G2 SCC routes to the reviewer seat with the PAUSED prefix", scc_argv[scc_argv.index("--assignee") + 1] == DR.REVIEWER and scc_argv[scc_argv.index("create") + 1].startswith("PAUSED (SCC pause): SCC due rows "), str(scc_argv[scc_argv.index("create") + 1]))
+check("G1b NM argv has no --initial-status and no pause line", "--initial-status" not in nm_argv and "Created blocked" not in nm_argv[nm_argv.index("--body") + 1])
+check("G6 the live SCC config routes to citation-submitter, empty prefix, no --initial-status", scc_argv[scc_argv.index("--assignee") + 1] == "citation-submitter" and scc_argv[scc_argv.index("create") + 1].startswith("SCC due rows ") and "--initial-status" not in scc_argv and "initial_status" not in cfg_of("SCC") and cfg_of("SCC")["title_prefix"] == "", str(scc_argv[scc_argv.index("create") + 1]))
+bcfg = {"assignee": "citation-submitter", "title_prefix": "", "initial_status": "blocked"}
+bargv = DR.card_argv("QQ", a, TODAY, bcfg, exe="hermes")
+bbody = bargv[bargv.index("--body") + 1]
+check("G2 a fixture business with initial_status blocked: --initial-status blocked in argv, pause line with the fixture name first in the body", "--initial-status" in bargv and bargv[bargv.index("--initial-status") + 1] == "blocked" and bbody.splitlines()[0] == "Created blocked: QQ delivery is paused. Nate rules on each row; no worker runs this card until then.", bbody.splitlines()[0])
+check("G2b the blocked card still has the key, rows and rules", bargv[bargv.index("--idempotency-key") + 1] == DR.digest_key("QQ", a) and all(l.replace("{REVIEWER}", DR.REVIEWER) in bbody for l in DR.RULES))
+rr = dict(BZ.get("NM")); rr["due_rows_card"] = bcfg
+try: BZ.validate_intake(rr); ok5 = True
+except BZ.BusinessError: ok5 = False
+check("G5b intake accepts initial_status blocked", ok5)
 check("G3 NM and SCC keys differ for the same rows", key(calls[0]) != key([nm_argv]))
 # a business with no key
 extra = tempfile.mkdtemp()
@@ -181,7 +191,7 @@ calls.clear(); lines.clear()
 r = DR.step(today=TODAY, runner=fake, log=log, codes=["ZZ"], loader=loader_of(Q2))
 check("G4 a business with no due_rows_card files nothing and logs one line", calls == [] and len(lines) == 1 and "no due_rows_card" in lines[0] and r["ZZ"]["filed"] is False, str(lines))
 del os.environ["CE_BUSINESSES_EXTRA"]
-for bad in ({"assignee": ""}, {"assignee": "Has Space"}, {"title_prefix": "x"}, "string", {"assignee": 5}):
+for bad in ({"assignee": ""}, {"assignee": "Has Space"}, {"title_prefix": "x"}, "string", {"assignee": 5}, {"assignee": "x", "initial_status": "ready"}, {"assignee": "x", "initial_status": ""}, {"assignee": "x", "initial_status": True}):
     rr = dict(BZ.get("NM")); rr["due_rows_card"] = bad
     try: BZ.validate_intake(rr); refused = False
     except BZ.BusinessError: refused = True
