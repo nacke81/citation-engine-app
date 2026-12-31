@@ -84,14 +84,29 @@ res, p, db = run([row("r4", "a.example", "live", U), row("r5", "a.example", "liv
 check("S1 two live rows: one read each", len(calls) == 2, str(calls))
 
 # ---- S2 the gap holds across two processes ---------------------------------------------------------------------------------
-child = ("import os,sys,time; sys.path.insert(0, %r)\nimport sitegate as SG\ng=SG.SiteGuard()\nr=g.reserve('gap.example', key=sys.argv[1])\nprint(time.time(), r['ok'], r.get('waited'))\n" % os.path.join(HERE, "..", "job"))
+# t_b56377fa: the children wait for a shared wall-clock start and print the instant they ask for the slot, so the check holds for ANY start offset (a slow Windows spawn must not fail it).
+child = ("import os,sys,time; sys.path.insert(0, %r)\nimport sitegate as SG\ng=SG.SiteGuard()\n"
+         "while time.time() < float(sys.argv[2]): time.sleep(0.005)\n"
+         "att=time.time()\nr=g.reserve('gap.example', key=sys.argv[1])\nprint(time.time(), r['ok'], r.get('waited'), att)\n" % os.path.join(HERE, "..", "job"))
 env = dict(os.environ, CE_SITE_GUARD=os.path.join(TMP, "two-proc", "g.json"), CE_SITE_GAP="2", CE_LOGS=os.path.join(TMP, "two-proc", "logs"))
-procs = [subprocess.Popen([sys.executable, "-c", child, "u%d" % i], env=env, stdout=subprocess.PIPE, text=True) for i in range(2)]
+start_at = time.time() + 3.0   # imports finish well before this; if a child is still late, the offset-aware check below absorbs it
+procs = [subprocess.Popen([sys.executable, "-c", child, "u%d" % i, repr(start_at)], env=env, stdout=subprocess.PIPE, text=True) for i in range(2)]
 outs = [pr.communicate()[0].split() for pr in procs]
 ts = sorted(float(o[0]) for o in outs)
 check("S2 two processes reading one domain: reads >= gap apart", len(outs) == 2 and all(o[1] == "True" for o in outs) and ts[1] - ts[0] >= 1.8, str(outs))
 reads = lines(os.path.join(TMP, "two-proc", "logs", "site-reads.jsonl"))
-check("S2 both reads logged, one of them waited", len(reads) == 2 and max(r["waited_s"] for r in reads) >= 1.5, str(reads))
+# Only relations that hold however long the lock takes (a slow disk or load makes the later child hold up at the lock; a logged planned wait includes that time, so it is never compared to a constant).
+# e = earlier finisher, l = later finisher; att = instant it asked for the slot, done = instant reserve returned, waited = raw wait it reports.
+by_done = sorted(outs, key=lambda o: float(o[0])) if len(outs) == 2 and all(len(o) == 4 for o in outs) else []
+if by_done:
+    done_l, waited_l, att_e, att_l = float(by_done[1][0]), float(by_done[1][2]), float(by_done[0][3]), float(by_done[1][3]); offset = att_l - att_e
+    a = done_l >= att_e + 2.0 - 0.02                      # slot = last_e + gap and last_e >= att_e, so the later read ends a gap after the earlier ask
+    b = done_l - att_l >= waited_l - 0.02                 # it really slept what it says it waited (a skipped sleep fails here)
+    c = len(reads) == 2 and any(r.get("read") == 2 and r.get("waited_s") == round(waited_l, 1) for r in reads)   # the log matches the child
+    d = offset >= 1.0 or waited_l > 0                     # asked close behind the other, so it had to wait (1 s of headroom)
+    check("S2 both reads logged, one of them waited", a and b and c and d, "a=%s b=%s c=%s d=%s offset=%.3f done_l-att_e=%.3f done_l-att_l=%.3f waited_l=%s %s" % (a, b, c, d, offset, done_l - att_e, done_l - att_l, waited_l, reads))
+else:
+    check("S2 both reads logged, one of them waited", False, str(outs))
 
 # ---- S3 gap, same-read, cap, cooldown with a fake clock -------------------------------------------------------------------
 clock = [1_800_000_000.0]; slept = []
