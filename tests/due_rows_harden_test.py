@@ -71,7 +71,7 @@ check("R3c a card is filed for the good rows and names the unreadable one", len(
 # ---- decision 2: argv size (F3)
 big = {"fix_queue": [row("big-%d" % n, due="2026-12-0%d" % (n + 1), note="x" * 5000) for n in range(7)]}
 c = run_step(big)
-argv_len = len(" ".join(c[0][0])) if c else 10**9
+argv_len = len(subprocess.list2cmdline(c[0][0])) if c else 10**9
 check("S1 7 rows x 5000 chars files a card and the argv is at most 24000 chars", len(c) == 1 and argv_len <= 24000, str(argv_len))
 check("S1b each note is cut to 1500 chars and ends with ' [cut]'", c and all(l.endswith(" [cut]") and len(l) - len("  last note: ") <= 1500 for l in body_of(c[0]).splitlines() if l.startswith("  last note: ")) and body_of(c[0]).count(" [cut]") == 7)
 short = {"fix_queue": [row("sh-1", note="short note")]}
@@ -79,7 +79,7 @@ check("S1c a short note is not cut", " [cut]" not in body_of(run_step(short)[0])
 many = {"fix_queue": [row("many-%02d" % n, due="2026-11-%02d" % (n % 28 + 1), note="n" * 1400) for n in range(40)]}
 c = run_step(many)
 b = body_of(c[0]) if c else ""
-argv_len = len(" ".join(c[0][0])) if c else 10**9
+argv_len = len(subprocess.list2cmdline(c[0][0])) if c else 10**9
 m = re.search(r"(\d+) more rows listed without notes \(argv cap\)", b)
 check("S2 40 rows of 1400 chars: argv at most 24000, first rows in full, the rest listed id | directory | recheck_due, one count line", len(c) == 1 and argv_len <= 24000 and m is not None and re.search(r"^many-\d\d \| d\.example \| 2026-11-\d\d$", b, re.M) is not None and "last note: " + "n" * 100 in b, "%s %s" % (argv_len, bool(m)))
 if m:
@@ -87,6 +87,16 @@ if m:
     check("S2b the count line matches the rows without notes and every row is accounted for", int(m.group(1)) + full == 40 and int(m.group(1)) > 0, "%s + %d" % (m.group(1), full))
 else:
     check("S2b the count line matches the rows without notes and every row is accounted for", False)
+
+# ---- decision 2 round 2: Windows measures list2cmdline, which escapes every quote
+quo = {"fix_queue": [row("q-%02d" % n, due="2026-12-%02d" % (n + 1), note='"' * 5000) for n in range(20)]}
+c = run_step(quo)
+argv_len = len(subprocess.list2cmdline(c[0][0])) if c else 10**9
+check("S3 20 rows of 5000 quote chars files a card and list2cmdline(argv) is at most 24000", len(c) == 1 and argv_len <= 24000, str(argv_len))
+qb = {"fix_queue": [row("qb-%02d" % n, due="2026-12-%02d" % (n + 1), note='\\"' * 800) for n in range(20)]}
+c = run_step(qb)
+argv_len = len(subprocess.list2cmdline(c[0][0])) if c else 10**9
+check("S3b 20 rows of backslash-quote runs files a card and list2cmdline(argv) is at most 24000", len(c) == 1 and argv_len <= 24000, str(argv_len))
 
 # ---- decision 3: lone surrogates (F4)
 sq = {"fix_queue": [row("sur-\ud800-id", note="note with \ud800 and \udfff lone")]}

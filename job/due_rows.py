@@ -30,7 +30,7 @@ _SURR = re.compile("[\ud800-\udfff]")   # a lone surrogate (a valid pair is one 
 _SECRET = re.compile(r"\b(?:(?:sk|pk|rk)[-_](?:live|test)[-_][A-Za-z0-9]{8,}|ghp_[A-Za-z0-9]{20,}|xox[abposr]-[A-Za-z0-9-]{10,})\b")
 NOTE_CAP = 1500        # chars per history note in a card body (t_b7f9a80f F3)
 NOTE_CUT = " [cut]"
-ARGV_CAP = 24000       # chars of the whole joined argv; Windows allows 32767 for a command line
+ARGV_CAP = 24000       # chars of subprocess.list2cmdline(argv); Windows allows 32767 for a command line
 UNREADABLE = "unreadable row"
 
 # The fixed rules block every due-rows card carries. docs/due-rows-card.md quotes the same lines; a test keeps the two equal.
@@ -192,7 +192,7 @@ def card_argv(code, due, today, cfg, exe=None):
              "--idempotency-key", key, "--body", card_body(code, due, blocked, full, listed)]
         if blocked: a += ["--initial-status", "blocked"]
         return a
-    fits = lambda a: len(" ".join(a)) <= ARGV_CAP
+    fits = lambda a: len(subprocess.list2cmdline(a)) <= ARGV_CAP   # Windows builds the command line with list2cmdline, which escapes quotes
     n = len(due)
     if fits(build(n, n)): return build(n, n)
     # over the cap (F3): the first rows keep their notes, the rest are listed as id | directory | recheck_due; if even that is too long, name how many are left out
