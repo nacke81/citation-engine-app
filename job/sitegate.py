@@ -53,15 +53,19 @@ class _Lock:
         self.p, self.timeout = path + ".lock", timeout
 
     def __enter__(self):
-        end = time.time() + self.timeout
+        end = time.time() + self.timeout; last = None
         while True:
             try:
                 self.fd = os.open(self.p, os.O_CREAT | os.O_EXCL | os.O_WRONLY); return self
+            except PermissionError as e:   # Windows: the lock file is delete-pending (another process is dropping it): wait like a held lock
+                last = e
+                if time.time() > end: raise TimeoutError("site guard lock busy (last error: %r)" % (last,))
+                time.sleep(0.05)
             except FileExistsError:
                 try:
                     if time.time() - os.path.getmtime(self.p) > 30: os.remove(self.p); continue   # a crashed holder
                 except OSError: pass
-                if time.time() > end: raise TimeoutError("site guard lock busy")
+                if time.time() > end: raise TimeoutError("site guard lock busy" + (" (last error: %r)" % (last,) if last else ""))
                 time.sleep(0.05)
 
     def __exit__(self, *a):
