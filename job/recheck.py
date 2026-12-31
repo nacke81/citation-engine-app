@@ -174,6 +174,9 @@ def plain_fetch(url):
     return Page(status, final, text, links, html=html)
 
 
+MASK_RUN_RE = re.compile(r"[*\u2022]{2,}")   # a masked stretch of a phone ("2***", "8" + bullets)
+REVEAL_MAX_MS = 6000   # t_60bc57bc: the longest the reader waits for a clicked reveal to change the masked text
+REVEAL_STEP_MS = 500
 REVEAL_RE = r"reveal (phone|number)|show (phone|number)|view (phone|number)|click (here )?to (call|view|reveal|show)"
 REVEAL_JS = """() => { const re = new RegExp(%r, 'i'); const bare = /^(show|reveal|view)$/i; let n = 0;
   for (const e of document.querySelectorAll('a,button,input[type=button],input[type=submit],span,div,[role=button]')) {
@@ -225,9 +228,15 @@ def read_rendered(pg, url, wait_s=30, canonical=None, referer=None, info=None):
     try: clicked = pg.evaluate(REVEAL_JS)
     except Exception: clicked = 0
     if isinstance(clicked, int) and not isinstance(clicked, bool) and clicked > 0:   # the phone sits behind a click (us-info): let it appear, then re-read
+        before_masks = len(MASK_RUN_RE.findall(text))   # t_60bc57bc: localstar reveals by a POST that can answer after 1.5 s
         pg.wait_for_timeout(1500)
         try: text = pg.inner_text("body", timeout=8000)
         except Exception: pass
+        waited = 1500
+        while before_masks and len(MASK_RUN_RE.findall(text)) >= before_masks and waited < REVEAL_MAX_MS:   # still masked: poll, bounded, until the masked text changes
+            pg.wait_for_timeout(REVEAL_STEP_MS); waited += REVEAL_STEP_MS
+            try: text = pg.inner_text("body", timeout=8000)
+            except Exception: break
     try: links = pg.evaluate(core.LINKS_JS)
     except Exception: links = []
     try: raw = pg.content()
