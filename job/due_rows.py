@@ -30,7 +30,8 @@ _SURR = re.compile("[\ud800-\udfff]")   # a lone surrogate (a valid pair is one 
 _SECRET = re.compile(r"\b(?:(?:sk|pk|rk)[-_](?:live|test)[-_][A-Za-z0-9]{8,}|ghp_[A-Za-z0-9]{20,}|xox[abposr]-[A-Za-z0-9-]{10,})\b")
 NOTE_CAP = 1500        # chars per history note in a card body (t_b7f9a80f F3)
 NOTE_CUT = " [cut]"
-ARGV_CAP = 24000       # chars of subprocess.list2cmdline(argv); Windows allows 32767 for a command line
+HEADER_CAP = 300       # chars per header field (id, directory, recheck_due, reason code, evidence url) in a card body
+ARGV_CAP = 24000       # UTF-16 units of subprocess.list2cmdline(argv); CreateProcess allows 32767 units (an emoji is 1 code point, 2 units)
 UNREADABLE = "unreadable row"
 
 # The fixed rules block every due-rows card carries. docs/due-rows-card.md quotes the same lines; a test keeps the two equal.
@@ -140,9 +141,17 @@ def _line(s):
     return re.sub(r"(?:[ \t]*\n)+[ \t]*", " / ", _clean(s).strip())
 
 
-def _note(s):
+def _capped(s, cap):
     n = _line(s)
-    return n if len(n) <= NOTE_CAP else n[:NOTE_CAP - len(NOTE_CUT)] + NOTE_CUT
+    return n if len(n) <= cap else n[:cap - len(NOTE_CUT)] + NOTE_CUT
+
+
+def _note(s):
+    return _capped(s, NOTE_CAP)
+
+
+def _hdr(s):
+    return _capped(s, HEADER_CAP)
 
 
 PAUSE_LINE = "Created blocked: %s delivery is paused. Nate rules on each row; no worker runs this card until then."
@@ -164,11 +173,11 @@ def card_body(code, due, blocked=False, full=None, listed=None):
     out = ([PAUSE_LINE % code, ""] if blocked else []) + ["%s: %d parked (needs-human) rows have a recheck_due that is today or earlier. The last history note of each row is the rule for its date." % (code, len(due)), ""]
     for i in due[:full]:
         out.append("- row %s | Directory %s | due %s%s | reason code %s | evidence %s" % (
-            _line(i["id"]), _line(i["directory"] or "none"), _line(i["recheck_due"]), " (MALFORMED date, not YYYY-MM-DD)" if i["malformed"] else "",
-            _line(i["reason_code"] or "none"), _line(i["evidence_url"] or "none")))
+            _hdr(i["id"]), _hdr(i["directory"] or "none"), _hdr(i["recheck_due"]), " (MALFORMED date, not YYYY-MM-DD)" if i["malformed"] else "",
+            _hdr(i["reason_code"] or "none"), _hdr(i["evidence_url"] or "none")))
         out.append("  last note: " + _note(i["note"] or "(no history note)"))
     if listed > full:
-        out += ["", "More rows, id | directory | recheck_due:"] + ["%s | %s | %s" % (_line(i["id"]), _line(i["directory"] or "none"), _line(i["recheck_due"])) for i in due[full:listed]]
+        out += ["", "More rows, id | directory | recheck_due:"] + ["%s | %s | %s" % (_hdr(i["id"]), _hdr(i["directory"] or "none"), _hdr(i["recheck_due"])) for i in due[full:listed]]
         out.append("%d more rows listed without notes (argv cap)" % (listed - full))
     if len(due) > listed: out.append("%d more rows not listed at all (argv cap)" % (len(due) - listed))
     out += ["", "Rules for this card:"] + ["%d. %s" % (n, t.replace("{REVIEWER}", REVIEWER)) for n, t in enumerate(RULES, 1)]
@@ -192,7 +201,7 @@ def card_argv(code, due, today, cfg, exe=None):
              "--idempotency-key", key, "--body", card_body(code, due, blocked, full, listed)]
         if blocked: a += ["--initial-status", "blocked"]
         return a
-    fits = lambda a: len(subprocess.list2cmdline(a)) <= ARGV_CAP   # Windows builds the command line with list2cmdline, which escapes quotes
+    fits = lambda a: len(subprocess.list2cmdline(a).encode("utf-16-le")) // 2 <= ARGV_CAP   # Windows builds the command line with list2cmdline (escapes quotes) and counts UTF-16 units
     n = len(due)
     if fits(build(n, n)): return build(n, n)
     # over the cap (F3): the first rows keep their notes, the rest are listed as id | directory | recheck_due; if even that is too long, name how many are left out

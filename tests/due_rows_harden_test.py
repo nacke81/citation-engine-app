@@ -180,6 +180,41 @@ check("X1 sk/pk/rk live/test keys, ghp_ tokens and xox tokens become [secret rem
 check("X1b the phone stays, the email is still scrubbed", "+1 (555) 010-0100" in cl and "[email removed]" in cl)
 check("X1c near-misses stay (short key, sk_dev_, ghp_ too short)", DR._clean("sk_live_abc ask_live_abcdefgh12 sk_dev_abcdefgh12 ghp_short") == "sk_live_abc ask_live_abcdefgh12 sk_dev_abcdefgh12 ghp_short")
 
+# ---- t_1c9a32fa: UTF-16 argv cap, header cap, note cap edge, seat refusals
+def units(argv): return len(subprocess.list2cmdline(argv).encode("utf-16-le")) // 2
+EMO = "\U0001F600"
+for nrows in (11, 40):
+    eq = {"fix_queue": [row("e%02d" % i, note=EMO * 1600, due="2026-12-%02d" % (i % 28 + 1)) for i in range(nrows)]}
+    ce = run_step(eq)
+    av = ce[0][0] if ce else []
+    be = body_of(ce[0]) if ce else ""
+    check("U1.%d %d emoji-note rows: the argv is within 24,000 UTF-16 units and the body shrank" % (nrows, nrows), bool(ce) and units(av) <= DR.ARGV_CAP and ("listed without notes (argv cap)" in be or "not listed at all (argv cap)" in be), "units=%s points=%s" % (units(av) if ce else None, len(subprocess.list2cmdline(av)) if ce else None))
+eq11 = {"fix_queue": [row("e%02d" % i, note=EMO * 1600, due="2026-12-%02d" % (i % 28 + 1)) for i in range(11)]}
+full11 = DR.card_body("NM", DR.due_rows("NM", eq11, TODAY)[0])
+check("U1c the full 11-row body is under 24,000 code points and over 24,000 UTF-16 units (the F7 shape)", len(full11) < DR.ARGV_CAP and len(full11.encode("utf-16-le")) // 2 > DR.ARGV_CAP, "%d / %d" % (len(full11), len(full11.encode("utf-16-le")) // 2))
+five = {"fix_queue": [row("r%d" % i, due="2026-12-%02d" % (i + 1), note="n") for i in range(5)]}
+check("U2 an unchanged due set keeps its key from main 81d4cb7", key_of(run_step(five)[0]) == "due-rows:NM:7154287caede", key_of(run_step(five)[0]))
+
+for cap_len, expect_cut in ((1500, False), (1501, True)):
+    cn = run_step({"fix_queue": [row("n1", note="x" * cap_len)]})
+    ln = [l for l in body_of(cn[0]).splitlines() if l.startswith("  last note: ")][0][len("  last note: "):]
+    check("N1.%d a %d-char note is %s" % (cap_len, cap_len, "cut" if expect_cut else "kept whole"), (ln.endswith(" [cut]") and len(ln) == 1500) if expect_cut else ln == "x" * 1500, "len=%d" % len(ln))
+
+check("A3 default, engineer and citation-engineer are refused by the seat allowlist at intake", not intake_ok("default") and not intake_ok("engineer") and not intake_ok("citation-engineer"))
+
+bigdir = {"fix_queue": [row("big-dir", note="n", directory="D" * 40000)]}
+cb = run_step(bigdir)
+bb = body_of(cb[0]) if cb else ""
+check("H3 a 40,000-char directory is cut to 300 chars and the card still names the row", bool(cb) and "row big-dir" in bb and ("D" * 294 + " [cut]") in bb and "D" * 295 not in bb and units(cb[0][0]) <= DR.ARGV_CAP, "body %d" % len(bb))
+wide = {"fix_queue": [row("i" * 5000, note="n", reason_code="R" * 5000, evidence_url="U" * 5000)]}
+cw = run_step(wide)
+bw = body_of(cw[0]) if cw else ""
+check("H3b a long id, reason code and evidence url are each cut to 300 chars", bool(cw) and "R" * 295 not in bw and "U" * 295 not in bw and "i" * 295 not in bw and bw.count(" [cut]") >= 3, "body %d" % len(bw))
+many = {"fix_queue": [row("s%02d" % i, note=EMO * 1600, due="2026-12-%02d" % (i + 1), directory="Q" * 5000) for i in range(30)]}
+cs2 = run_step(many)
+bs2 = body_of(cs2[0]) if cs2 else ""
+check("H3c the short 'id | directory | recheck_due' lines cap the directory too", bool(cs2) and "Q" * 295 not in bs2 and "More rows, id | directory | recheck_due:" in bs2, "units %s" % (units(cs2[0][0]) if cs2 else None))
+
 # ---- kept behaviour
 os.environ["CE_NO_CARDS"] = "1"; k = []
 DR.step(today=TODAY, runner=lambda argv, **kw: k.append(1), log=lambda s: None, codes=["NM"], loader=lambda c: (copy.deepcopy(single), None))
