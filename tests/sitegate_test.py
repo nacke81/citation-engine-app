@@ -90,14 +90,20 @@ child = ("import os,sys,time; sys.path.insert(0, %r)\nimport sitegate as SG\ng=S
          "att=time.time()\nr=g.reserve('gap.example', key=sys.argv[1])\nprint(time.time(), r['ok'], r.get('waited'), att)\n" % os.path.join(HERE, "..", "job"))
 env = dict(os.environ, CE_SITE_GUARD=os.path.join(TMP, "two-proc", "g.json"), CE_SITE_GAP="2", CE_LOGS=os.path.join(TMP, "two-proc", "logs"))
 start_at = time.time() + 3.0   # imports finish well before this; if a child is still late, the offset-aware check below absorbs it
-procs = [subprocess.Popen([sys.executable, "-c", child, "u%d" % i, repr(start_at)], env=env, stdout=subprocess.PIPE, text=True) for i in range(2)]
-outs = [pr.communicate()[0].split() for pr in procs]
-ts = sorted(float(o[0]) for o in outs)
-check("S2 two processes reading one domain: reads >= gap apart", len(outs) == 2 and all(o[1] == "True" for o in outs) and ts[1] - ts[0] >= 1.8, str(outs))
+procs = [subprocess.Popen([sys.executable, "-c", child, "u%d" % i, repr(start_at)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for i in range(2)]
+res = [pr.communicate() + (pr.returncode,) for pr in procs]   # t_36218202: (stdout, stderr, rc); a crashed child is a FAIL line, never an exception
+outs = [r[0].split() for r in res]
+s2_bad = [r for r in res if r[2] != 0 or len(r[0].split()) != 4]
+s2_why = " | ".join("rc=%s out=%r stderr_tail=%r" % (r[2], r[0][-120:], r[1][-300:]) for r in s2_bad)
+if not s2_bad:
+    ts = sorted(float(o[0]) for o in outs)
+    check("S2 two processes reading one domain: reads >= gap apart", len(outs) == 2 and all(o[1] == "True" for o in outs) and ts[1] - ts[0] >= 1.8, str(outs))
+else:
+    check("S2 two processes reading one domain: reads >= gap apart", False, "a child crashed or printed other than 4 fields: " + s2_why)
 reads = lines(os.path.join(TMP, "two-proc", "logs", "site-reads.jsonl"))
 # Only relations that hold however long the lock takes (a slow disk or load makes the later child hold up at the lock; a logged planned wait includes that time, so it is never compared to a constant).
 # e = earlier finisher, l = later finisher; att = instant it asked for the slot, done = instant reserve returned, waited = raw wait it reports.
-by_done = sorted(outs, key=lambda o: float(o[0])) if len(outs) == 2 and all(len(o) == 4 for o in outs) else []
+by_done = sorted(outs, key=lambda o: float(o[0])) if not s2_bad else []
 if by_done:
     done_l, waited_l, att_e, att_l = float(by_done[1][0]), float(by_done[1][2]), float(by_done[0][3]), float(by_done[1][3]); offset = att_l - att_e
     a = done_l >= att_e + 2.0 - 0.02                      # slot = last_e + gap and last_e >= att_e, so the later read ends a gap after the earlier ask
@@ -106,7 +112,32 @@ if by_done:
     d = offset >= 1.0 or waited_l > 0                     # asked close behind the other, so it had to wait (1 s of headroom)
     check("S2 both reads logged, one of them waited", a and b and c and d, "a=%s b=%s c=%s d=%s offset=%.3f done_l-att_e=%.3f done_l-att_l=%.3f waited_l=%s %s" % (a, b, c, d, offset, done_l - att_e, done_l - att_l, waited_l, reads))
 else:
-    check("S2 both reads logged, one of them waited", False, str(outs))
+    check("S2 both reads logged, one of them waited", False, "a child crashed or printed other than 4 fields: " + s2_why)
+
+# ---- S2b _Lock waits through a Windows PermissionError (delete-pending lock file) instead of crashing (t_36218202) ------------
+class _PermOpen:
+    def __init__(self, n): self.n, self.calls = n, 0
+    def __call__(self, *a, **k):
+        self.calls += 1
+        if self.calls <= self.n: raise PermissionError(13, "Permission denied")
+        return _real_open(*a, **k)
+_real_open, _real_sleep = os.open, time.sleep
+_lp = os.path.join(tempfile.mkdtemp(dir=TMP), "g.json")
+_po, _sl = _PermOpen(2), []
+os.open = _po; time.sleep = lambda s: _sl.append(s)
+try:
+    with SG._Lock(_lp): _entered = True
+    _perm_err = None
+except Exception as _e: _entered, _perm_err = False, repr(_e)
+finally: os.open, time.sleep = _real_open, _real_sleep
+check("S2b _Lock: PermissionError twice then ok -> enters, polled >= 2 times", _entered and len(_sl) >= 2 and _po.calls == 3 and set(_sl) == {0.05}, "entered=%s err=%s sleeps=%s calls=%s" % (_entered, _perm_err, _sl, _po.calls))
+_po2 = _PermOpen(10 ** 9); os.open = _po2
+try:
+    SG._Lock(_lp, timeout=0.3).__enter__(); _tmsg = "no error"
+except TimeoutError as _e: _tmsg = str(_e)
+except Exception as _e: _tmsg = "wrong error " + repr(_e)
+finally: os.open = _real_open
+check("S2b _Lock: PermissionError forever -> TimeoutError naming it", _tmsg.startswith("site guard lock busy") and "PermissionError" in _tmsg and _po2.calls >= 2, _tmsg)
 
 # ---- S3 gap, same-read, cap, cooldown with a fake clock -------------------------------------------------------------------
 clock = [1_800_000_000.0]; slept = []
