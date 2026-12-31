@@ -1,5 +1,5 @@
 """Recheck reads a phone hidden behind Localstar's "Show phone" (t_60bc57bc). Run: python tests/recheck_reveal_test.py (CI). No network.
-Fixture: tests/fixtures/recheck/localstar.html (static page, phone masked as "(270) 8" + bullets) + localstar_reveal.json (the page's own POST answer).
+Fixture: tests/fixtures/recheck/localstar.html (static page, phone masked as "(270) 5" + bullets) + localstar_reveal.json (the page's own POST answer).
 Two layers: (1) a fake page with a simulated clock (runs everywhere); (2) real Playwright Chromium with `page.route` mocks (skipped, with a printed note, when no Chromium).
 Mutants (RECHECK_MUTANT env) reload job/recheck.py with one line changed and must go red."""
 import os; os.environ["CE_DIRECTORIES_WRITE"] = "0"
@@ -21,9 +21,9 @@ def check(n, c, d=""):
 FX = os.path.join(HERE, "fixtures", "recheck")
 def rd(n): return open(os.path.join(FX, n), encoding="utf-8").read()
 HTML, REVEAL = rd("localstar.html"), rd("localstar_reveal.json")
-CANON = {"name": "Alder Care Consulting & Solutions", "address": "100 Example Drive, Exampleton KY 40000", "phone": "(270) 841-2550"}
+CANON = {"name": "Alder Care Consulting & Solutions", "address": "100 Example Drive, Exampleton KY 40000", "phone": "(270) 555-0142"}
 URL = "https://www.localstar.org/alder-care-consulting-and-solutions"
-MASKED = "(270) 8\u2022\u2022-\u2022\u2022\u2022\u2022"
+MASKED = "(270) 5\u2022\u2022-\u2022\u2022\u2022\u2022"
 
 def mutant_unchanged(src):
     m = types.ModuleType("recheck_unchanged"); m.__file__ = os.path.join(JOB, "recheck.py"); exec(compile(src, m.__file__, "exec"), m.__dict__); return m
@@ -42,7 +42,7 @@ def verdict(mod, text, raw):
 BODY = "Alder Care Consulting & Solutions\nSenior Care Consultant in Exampleton, KY\nAddress 100 Example Drive, Exampleton, KY 40000\nPhone %s Show phone\nWebsite aldercare.example\n" + "Listing 312370 on Localstar. " * 12
 class Fake:
     """Click starts a reveal that answers `delay` ms later with `phone` (None = the POST failed)."""
-    def __init__(s, delay=2500, phone="(270) 841-2550"): s.delay, s.phone, s.clock, s.t_click = delay, phone, 0, None; s.waits = []
+    def __init__(s, delay=2500, phone="(270) 555-0142"): s.delay, s.phone, s.clock, s.t_click = delay, phone, 0, None; s.waits = []
     def goto(s, u, **k): return type("R", (), {"status": 200})()
     def wait_for_timeout(s, ms): s.clock += ms; s.waits.append(ms)
     def _shown(s): return s.phone if (s.t_click is not None and s.phone and s.clock - s.t_click >= s.delay) else MASKED
@@ -60,14 +60,14 @@ def phone_of(c): return re.sub(r"\D", "", c["nap"].get("phone", "") if isinstanc
 
 pg, text, raw = fake_read(R)
 c = verdict(R, text, raw)
-check("a fake: reveal answering after 2.5 s is read -> match", c["verdict"] == "match" and "841-2550" in text and not c["masked"], str(c))
-check("a fake: phone read is 2708412550", "2708412550" in re.sub(r"\D", "", str(c["nap"])), str(c["nap"]))
+check("a fake: reveal answering after 2.5 s is read -> match", c["verdict"] == "match" and "555-0142" in text and not c["masked"], str(c))
+check("a fake: phone read is 2705550142", "2705550142" in re.sub(r"\D", "", str(c["nap"])), str(c["nap"]))
 check("a fake: the wait is bounded (<= 6 s after the click)", pg.clock - pg.t_click <= getattr(R, "REVEAL_MAX_MS", 1500) + 500, str(pg.clock - pg.t_click))
 pg, text, raw = fake_read(R, phone=None)
 c = verdict(R, text, raw)
 check("b fake: reveal fails -> nap-incomplete, gaps [phone], not mismatch", c["verdict"] == "nap-incomplete" and c["gaps"] == ["phone"] and not c["wrong"], str(c))
 check("b fake: a failed reveal is waited on for the full 6 s bound, no longer", 6000 <= pg.clock - pg.t_click <= 6500, str(pg.clock - pg.t_click))
-pg, text, raw = fake_read(R, phone="(270) 841-9999")
+pg, text, raw = fake_read(R, phone="(270) 555-0199")
 c = verdict(R, text, raw)
 check("c fake: revealed wrong number -> mismatch phone", c["verdict"] == "mismatch" and c["wrong"] and c["wrong"][0][0] == "phone", str(c))
 pg, text, raw = fake_read(R, delay=0)
@@ -75,11 +75,11 @@ check("fast reveal still reads (no extra wait needed)", verdict(R, text, raw)["v
 
 # d: the masked prefix alone is never a match (Nate: four visible digits do not prove the number)
 c = verdict(R, BODY % MASKED, None)
-check("d masked prefix '(270) 8' + bullets, no reveal: nap-incomplete, gap phone", c["verdict"] == "nap-incomplete" and c["gaps"] == ["phone"] and not c["wrong"] and not c["masked"], str(c))
-check("d masked_match is not True for the prefix", R.masked_match(MASKED, "2708412550") is None or R.masked_match(MASKED, "2708412550") is False)
+check("d masked prefix '(270) 5' + bullets, no reveal: nap-incomplete, gap phone", c["verdict"] == "nap-incomplete" and c["gaps"] == ["phone"] and not c["wrong"] and not c["masked"], str(c))
+check("d masked_match is not True for the prefix", R.masked_match(MASKED, "2705550142") is None or R.masked_match(MASKED, "2705550142") is False)
 # kept: the existing masked behaviors
-check("kept: +127****2550 still masked-matches", R.masked_match("+127" + "*" * 4 + "2550", "2708412550") is True)
-check("kept: (270) 841-2*** trailing stars still masked-matches", R.masked_match("(270) 841-2***", "2708412550") is True)
+check("kept: +127****0142 still masked-matches", R.masked_match("+127" + "*" * 4 + "0142", "2705550142") is True)
+check("kept: (270) 555-0*** trailing stars still masked-matches", R.masked_match("(270) 555-0***", "2705550142") is True)
 
 # mutants on layer 1
 m = mutant("nowait", "REVEAL_MAX_MS = 6000", "REVEAL_MAX_MS = 1500")
@@ -114,11 +114,11 @@ def real_layer():
         finally: ctx.close()
         return text, raw, posts
     text, raw, posts = run(R, 200, REVEAL, 2500); c = verdict(R, text, raw)
-    check("a real: Localstar fixture, reveal after 2.5 s -> match, phone 2708412550", c["verdict"] == "match" and "2708412550" in re.sub(r"\D", "", str(c["nap"])), str(c))
+    check("a real: Localstar fixture, reveal after 2.5 s -> match, phone 2705550142", c["verdict"] == "match" and "2705550142" in re.sub(r"\D", "", str(c["nap"])), str(c))
     check("a real: the page's own POST carried its data-token", posts == [("POST", "tok-312370-abc")], str(posts))
     text, raw, posts = run(R, 403, '{"error":"forbidden"}', 0); c = verdict(R, text, raw)
     check("b real: reveal 403 -> nap-incomplete, gaps [phone], not mismatch", c["verdict"] == "nap-incomplete" and c["gaps"] == ["phone"] and not c["wrong"], str(c))
-    text, raw, posts = run(R, 200, '{"phone":{"text":"(270) 841-9999","href":"tel:2708419999"}}', 100); c = verdict(R, text, raw)
+    text, raw, posts = run(R, 200, '{"phone":{"text":"(270) 555-0199","href":"tel:2705550199"}}', 100); c = verdict(R, text, raw)
     check("c real: revealed wrong number -> mismatch", c["verdict"] == "mismatch" and c["wrong"][0][0] == "phone", str(c))
     m = mutant("nowait_real", "REVEAL_MAX_MS = 6000", "REVEAL_MAX_MS = 1500"); m.STABLE_POLL_MS = 300
     text, raw, posts = run(m, 200, REVEAL, 2500); c = verdict(m, text, raw)
