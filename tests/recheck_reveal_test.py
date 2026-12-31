@@ -8,6 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 JOB = os.path.join(HERE, "..", "job")
 sys.path.insert(0, JOB)
 os.environ["CE_PORTAL_ENV"] = os.path.join(HERE, "no-such-portal.env")
+os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")   # placeholders; never the runtime identity file
 import recheck as R
 
 def _no_net(*a, **k): raise AssertionError("network call attempted")
