@@ -25,7 +25,7 @@ REPORT_FILE = "due-rows-undated.json"
 REVIEWER = "".join(["na", "ck", "e-me", "dia"])   # Hermes profile that runs `kanban create` for board citations (assembled like postcard_step: the repo leak check denylists the literal)
 _card_runner = None   # tests inject a fake; None means subprocess.run
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+_EMAIL = re.compile(r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")   # the lookbehind keeps a long run of address characters with no @ linear (was quadratic: 0.44 s per 40,000 chars, 13 builds per row set)
 _SURR = re.compile("[\ud800-\udfff]")   # a lone surrogate (a valid pair is one astral character already, never two of these)
 _SECRET = re.compile(r"\b(?:(?:sk|pk|rk)[-_](?:live|test)[-_][A-Za-z0-9]{8,}|ghp_[A-Za-z0-9]{20,}|xox[abposr]-[A-Za-z0-9-]{10,})\b")
 NOTE_CAP = 1500        # chars per history note in a card body (t_b7f9a80f F3)
@@ -131,7 +131,7 @@ def _drop_char(c):
 
 def _clean(s):
     s = _SURR.sub("\ufffd", str(s))
-    s = "".join(c for c in s if not _drop_char(c))   # Cc and Cf (bidi, zero width, BOM, C0, DEL, NEL) and LS/PS go; newline and tab stay
+    s = s.translate({ord(c): None for c in set(s) if _drop_char(c)})   # one category lookup per distinct character, not per character; Cc and Cf (bidi, zero width, BOM, C0, DEL, NEL) and LS/PS go; newline and tab stay
     s = _EMAIL.sub("[email removed]", s)   # a card body carries no mailbox address, even when a history note does
     return _SECRET.sub("[secret removed]", s)   # nor a key-shaped token; phones stay, by spec
 
