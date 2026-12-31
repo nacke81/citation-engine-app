@@ -307,6 +307,7 @@ def main():
     recheck_step()  # public-page recheck of submitted / pending-verify / found rows with a permalink, plus a NAP read of every live row; read-only, non-fatal
     portal_publish(checks, datetime.now().date().isoformat())  # t_f6267312: second same-day snapshot write so the NAP results and any new live row land now (idempotent upsert); non-fatal
     postcard_step()  # client-sent postcard codes: consume, enter, record the result; code never logged; non-fatal
+    due_rows_step()  # t_941fd06c: one card per business for parked rows whose recheck_due has come; prints and writes the undated list (a report, no card); queue read only; non-fatal
     if "--weekly" in sys.argv: weekly_metrics_step(run["id"], datetime.now().date().isoformat())  # t_43e88fb7: the chart point for this weekly run, LAST so the tiles are final; manual runs add none; non-fatal
     return 0 if (ok_run and portal_ok) else 1
 
@@ -314,6 +315,17 @@ def main():
 def _load_dirs(db=None):
     import dirlist
     return dirlist.load_directories(db)
+
+
+def due_rows_step(step=None):
+    """Weekly: due-rows cards plus the undated report (job/due_rows.py). Loud but non-fatal: a failure prints one line and the run goes on."""
+    try:
+        import due_rows
+        (step or due_rows.step)(cards=True, report=True)
+        return True
+    except Exception as e:
+        print("DUE ROWS FAILED: " + type(e).__name__, file=sys.stderr, flush=True)
+        return False
 
 
 def postcard_step(run=None):

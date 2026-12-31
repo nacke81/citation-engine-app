@@ -17,6 +17,7 @@
   "relay_window": true,
   "phone_call_arm": true,
   "capsolver": true,
+  "due_rows_card": {"assignee": "citation-submitter", "title_prefix": ""},
   "browser_profile": "nm-chrome-profile",
   "browser_port": 9334
 }

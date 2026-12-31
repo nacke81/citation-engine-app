@@ -168,6 +168,12 @@ def _record(portal, cid, vid, outcome):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if "--dry" not in argv:   # t_941fd06c: this existing 11:00 / 23:00 run also opens the due-rows card (queue read only; never fails this run)
+        try:
+            import due_rows
+            due_rows.step(cards=True)
+        except Exception as e:
+            print("DUE ROWS step FAILED: " + type(e).__name__, file=sys.stderr, flush=True)
     try:
         res = run(dry="--dry" in argv)
     except Exception as e:
