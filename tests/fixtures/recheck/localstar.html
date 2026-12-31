@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Alder Care Consulting &amp; Solutions - Exampleton, KY | Localstar</title></head>
+<body>
+<header><a href="/">Localstar</a> <nav><a href="/categories">Categories</a> <a href="/cities">Cities</a></nav></header>
+<main>
+<h1>Alder Care Consulting &amp; Solutions</h1>
+<p class="cat">Senior Care Consultant in Exampleton, KY</p>
+<div class="contact">
+  <div class="row"><span class="label">Address</span> <span class="addr">100 Example Drive, Exampleton, KY 40000</span></div>
+  <div class="row"><span class="label">Phone</span>
+    <span id="ph" class="phone">(270) 5&bull;&bull;-&bull;&bull;&bull;&bull;</span>
+    <button type="button" id="rv" class="btn-reveal" data-token="tok-312370-abc" data-id="312370"><i class="icon"></i> Show phone</button>
+  </div>
+  <div class="row"><span class="label">Website</span> <a href="https://aldercare.example">aldercare.example</a></div>
+</div>
+<p>Alder Care Consulting &amp; Solutions helps families plan senior care. Listing 312370 on Localstar. Hours by appointment.</p>
+</main>
+<script>
+document.getElementById('rv').addEventListener('click', function () {
+  var b = this;
+  fetch('/reveal/' + b.dataset.id, {method: 'POST', credentials: 'include', headers: {'X-Token': b.dataset.token}})
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) { if (j && j.phone) { document.getElementById('ph').textContent = j.phone.text; b.style.display = 'none'; } })
+    .catch(function () {});
+});
+</script>
+</body></html>

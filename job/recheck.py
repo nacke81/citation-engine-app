@@ -174,6 +174,9 @@ def plain_fetch(url):
     return Page(status, final, text, links, html=html)
 
 
+MASK_RUN_RE = re.compile(r"[*\u2022]{2,}")   # a masked stretch of a phone ("2***", "8" + bullets)
+REVEAL_MAX_MS = 6000   # t_60bc57bc: the longest the reader waits for a clicked reveal to change the masked text
+REVEAL_STEP_MS = 500
 REVEAL_RE = r"reveal (phone|number)|show (phone|number)|view (phone|number)|click (here )?to (call|view|reveal|show)"
 REVEAL_JS = """() => { const re = new RegExp(%r, 'i'); const bare = /^(show|reveal|view)$/i; let n = 0;
   for (const e of document.querySelectorAll('a,button,input[type=button],input[type=submit],span,div,[role=button]')) {
@@ -225,9 +228,15 @@ def read_rendered(pg, url, wait_s=30, canonical=None, referer=None, info=None):
     try: clicked = pg.evaluate(REVEAL_JS)
     except Exception: clicked = 0
     if isinstance(clicked, int) and not isinstance(clicked, bool) and clicked > 0:   # the phone sits behind a click (us-info): let it appear, then re-read
+        before_masks = len(MASK_RUN_RE.findall(text))   # t_60bc57bc: localstar reveals by a POST that can answer after 1.5 s
         pg.wait_for_timeout(1500)
         try: text = pg.inner_text("body", timeout=8000)
         except Exception: pass
+        waited = 1500
+        while before_masks and len(MASK_RUN_RE.findall(text)) >= before_masks and waited < REVEAL_MAX_MS:   # still masked: poll, bounded, until the masked text changes
+            pg.wait_for_timeout(REVEAL_STEP_MS); waited += REVEAL_STEP_MS
+            try: text = pg.inner_text("body", timeout=8000)
+            except Exception: break
     try: links = pg.evaluate(core.LINKS_JS)
     except Exception: links = []
     try: raw = pg.content()
@@ -328,6 +337,14 @@ def osm_fetch(url, getter=None):
     return Page(200, url, "\n".join(l for l in lines if l))
 
 
+def rendered_listing_403(page, canonical):
+    """t_60bc57bc: Localstar answers the rendered (Chrome) document HTTP 403 yet serves the whole listing, revealed phone included. A bare 403 is not a wall when
+    the page has no wall text and carries the canonical business's own block: the read stays usable. Only 403; 401 / 429 / 5xx and any wall text stay walls."""
+    if canonical is None or page.status != 403 or page.err or len((page.text or "").strip()) < 200: return False
+    if WALL_RE.search(page.text[:4000]) or CF_WALL_RE.search(page.text[:4000]): return False
+    return bool(read_block(page.text, canonical))
+
+
 def get_page(url, plain=None, chrome=None, canonical=None):
     """Plain GET first. The rendered (Chrome) read when the plain page is walled, shows no block for the canonical name, or (t_03a74bae) does not read as a full
     `match`: a plain page with the name block but no street is the server-side shell of a JS listing; keeping it made a dry run and a --write run disagree
@@ -343,7 +360,7 @@ def get_page(url, plain=None, chrome=None, canonical=None):
     if chrome is None:
         return page, "plain"
     cp = chrome(url)
-    return (cp if not walled(cp) or walled(page) else page), "chrome"
+    return (cp if not walled(cp) or rendered_listing_403(cp, canonical) or walled(page) else page), "chrome"
 
 
 SEVERITY = ("mismatch", "not-public", "nap-incomplete", "unreadable")   # which non-match verdict wins when the repeat reads disagree
