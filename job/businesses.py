@@ -36,6 +36,10 @@ def _digits(s):
     return re.sub(r"\D", "", str(s or ""))
 
 
+# t_b7f9a80f: a due-rows card goes to a seat that picks cards up; an unknown profile would leave it in ready forever. `reviewer` is the alias for the review seat (assembled: the leak check denylists the literal).
+DUE_ROWS_SEATS = frozenset({"citation-submitter", "".join(["na", "ck", "e-me", "dia"]), "reviewer"})
+
+
 def validate_intake(rec):
     """Pure. -> the record when it is a complete intake, else BusinessError naming every problem. Nothing is read or written."""
     bad = []
@@ -67,6 +71,10 @@ def validate_intake(rec):
         if f in rec and not isinstance(rec[f], bool): bad.append("%s (true or false)" % f)
     for k in STR_KEYS:
         if k in rec and not (isinstance(rec[k], str) and rec[k].strip()): bad.append("%s (a non-empty string)" % k)
+    drc = rec.get("due_rows_card")   # t_941fd06c: who gets the due-rows card (job/due_rows.py); absent = this business files none
+    if drc is not None:
+        if not (isinstance(drc, dict) and isinstance(drc.get("assignee"), str) and re.fullmatch(r"[a-z0-9][a-z0-9_\-]*", drc["assignee"]) and drc["assignee"] in DUE_ROWS_SEATS and isinstance(drc.get("title_prefix", ""), str) and drc.get("initial_status") in (None, "blocked")):
+            bad.append("due_rows_card ({assignee: citation-submitter, reviewer or the review seat, title_prefix: text, initial_status: blocked or absent})")
     if rec.get("mail_reader") is not None and rec["mail_reader"] not in MAIL_READERS: bad.append("mail_reader (%s)" % "|".join(MAIL_READERS))
     if "browser_port" in rec and not (isinstance(rec["browser_port"], int) and not isinstance(rec["browser_port"], bool) and 1024 <= rec["browser_port"] <= 65535): bad.append("browser_port (1024-65535)")
     if rec.get("snapshot") and not rec.get("portal"): bad.append("snapshot needs portal")

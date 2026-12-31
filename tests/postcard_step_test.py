@@ -5,6 +5,8 @@ import os, sys, io, json, contextlib, tempfile, datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CE_IDENTITY"] = os.path.join(HERE, "test_identity.json")
 os.environ["CE_RUNS"] = tempfile.mkdtemp()   # importing run.py makes a run dir; never the real runs folder
+_fence = tempfile.mkdtemp()   # t_941fd06c: PS.main also runs the due-rows step; fence every path it reads or writes before the first import so no live queue or log is touched
+os.environ["CE_NM_QUEUE"] = os.path.join(_fence, "no-such-nm-queue.json"); os.environ["CE_QUEUE"] = os.path.join(_fence, "no-such-queue.json"); os.environ["CE_LOGS"] = _fence
 sys.path.insert(0, os.path.join(HERE, "..", "job"))
 import os as _fo; _fo.environ["CE_PORTAL_ENV"] = _fo.path.join(_fo.path.dirname(_fo.path.abspath(__file__)), "no-such-portal.env")  # t_2ddc7067: fail closed, never the prod portal
 import portal as P

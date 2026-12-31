@@ -30,11 +30,13 @@ def _is_wall_entry(h):
     if not isinstance(h, dict): return False
     if h.get("wall") == WALL: return True
     # t_bbc32230: a try logged by hand as a prose note (no `wall` field) before this code existed still counts
-    return bool(LEGACY_RX.search(h.get("note") or ""))
+    n = h.get("note")
+    return isinstance(n, str) and bool(LEGACY_RX.search(n))
 
 
 def _hist(row):
-    return [h for h in (row.get("history") or []) if _is_wall_entry(h)]
+    hist = row.get("history") if isinstance(row, dict) else None
+    return [h for h in hist if _is_wall_entry(h)] if isinstance(hist, list) else []
 
 
 def tries(row):
