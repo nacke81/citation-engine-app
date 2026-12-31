@@ -84,14 +84,24 @@ res, p, db = run([row("r4", "a.example", "live", U), row("r5", "a.example", "liv
 check("S1 two live rows: one read each", len(calls) == 2, str(calls))
 
 # ---- S2 the gap holds across two processes ---------------------------------------------------------------------------------
-child = ("import os,sys,time; sys.path.insert(0, %r)\nimport sitegate as SG\ng=SG.SiteGuard()\nr=g.reserve('gap.example', key=sys.argv[1])\nprint(time.time(), r['ok'], r.get('waited'))\n" % os.path.join(HERE, "..", "job"))
+# t_b56377fa: the children wait for a shared wall-clock start and print the instant they ask for the slot, so the check holds for ANY start offset (a slow Windows spawn must not fail it).
+child = ("import os,sys,time; sys.path.insert(0, %r)\nimport sitegate as SG\ng=SG.SiteGuard()\n"
+         "while time.time() < float(sys.argv[2]): time.sleep(0.005)\n"
+         "att=time.time()\nr=g.reserve('gap.example', key=sys.argv[1])\nprint(time.time(), r['ok'], r.get('waited'), att)\n" % os.path.join(HERE, "..", "job"))
 env = dict(os.environ, CE_SITE_GUARD=os.path.join(TMP, "two-proc", "g.json"), CE_SITE_GAP="2", CE_LOGS=os.path.join(TMP, "two-proc", "logs"))
-procs = [subprocess.Popen([sys.executable, "-c", child, "u%d" % i], env=env, stdout=subprocess.PIPE, text=True) for i in range(2)]
+start_at = time.time() + 3.0   # imports finish well before this; if a child is still late, the offset-aware check below absorbs it
+procs = [subprocess.Popen([sys.executable, "-c", child, "u%d" % i, repr(start_at)], env=env, stdout=subprocess.PIPE, text=True) for i in range(2)]
 outs = [pr.communicate()[0].split() for pr in procs]
 ts = sorted(float(o[0]) for o in outs)
 check("S2 two processes reading one domain: reads >= gap apart", len(outs) == 2 and all(o[1] == "True" for o in outs) and ts[1] - ts[0] >= 1.8, str(outs))
 reads = lines(os.path.join(TMP, "two-proc", "logs", "site-reads.jsonl"))
-check("S2 both reads logged, one of them waited", len(reads) == 2 and max(r["waited_s"] for r in reads) >= 1.5, str(reads))
+# the later reader (finished last) asked for its slot at `att_l`; it must end >= gap after the earlier reader's ask: att_l + waited >= att_e + gap (0.15 s: log rounds waited_s to 0.1, plus clock slack)
+by_done = sorted(outs, key=lambda o: float(o[0])) if len(outs) == 2 and all(len(o) == 4 for o in outs) else []
+if by_done:
+    att_e, att_l = float(by_done[0][3]), float(by_done[1][3]); offset = att_l - att_e; waited_l = max(r["waited_s"] for r in reads) if reads else -1
+    check("S2 both reads logged, one of them waited", len(reads) == 2 and att_l + waited_l >= att_e + 2.0 - 0.15 and (offset >= 1.5 or waited_l > 0), "offset=%.3f waited_l=%s %s" % (offset, waited_l, reads))
+else:
+    check("S2 both reads logged, one of them waited", False, str(outs))
 
 # ---- S3 gap, same-read, cap, cooldown with a fake clock -------------------------------------------------------------------
 clock = [1_800_000_000.0]; slept = []
