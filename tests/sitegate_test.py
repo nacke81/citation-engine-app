@@ -95,11 +95,16 @@ outs = [pr.communicate()[0].split() for pr in procs]
 ts = sorted(float(o[0]) for o in outs)
 check("S2 two processes reading one domain: reads >= gap apart", len(outs) == 2 and all(o[1] == "True" for o in outs) and ts[1] - ts[0] >= 1.8, str(outs))
 reads = lines(os.path.join(TMP, "two-proc", "logs", "site-reads.jsonl"))
-# the later reader (finished last) asked for its slot at `att_l`; it must end >= gap after the earlier reader's ask: att_l + waited >= att_e + gap (0.15 s: log rounds waited_s to 0.1, plus clock slack)
+# Only relations that hold however long the lock takes (a slow disk or load makes the later child hold up at the lock; a logged planned wait includes that time, so it is never compared to a constant).
+# e = earlier finisher, l = later finisher; att = instant it asked for the slot, done = instant reserve returned, waited = raw wait it reports.
 by_done = sorted(outs, key=lambda o: float(o[0])) if len(outs) == 2 and all(len(o) == 4 for o in outs) else []
 if by_done:
-    att_e, att_l = float(by_done[0][3]), float(by_done[1][3]); offset = att_l - att_e; waited_l = max(r["waited_s"] for r in reads) if reads else -1
-    check("S2 both reads logged, one of them waited", len(reads) == 2 and att_l + waited_l >= att_e + 2.0 - 0.15 and (offset >= 1.5 or waited_l > 0), "offset=%.3f waited_l=%s %s" % (offset, waited_l, reads))
+    done_l, waited_l, att_e, att_l = float(by_done[1][0]), float(by_done[1][2]), float(by_done[0][3]), float(by_done[1][3]); offset = att_l - att_e
+    a = done_l >= att_e + 2.0 - 0.02                      # slot = last_e + gap and last_e >= att_e, so the later read ends a gap after the earlier ask
+    b = done_l - att_l >= waited_l - 0.02                 # it really slept what it says it waited (a skipped sleep fails here)
+    c = len(reads) == 2 and any(r.get("read") == 2 and r.get("waited_s") == round(waited_l, 1) for r in reads)   # the log matches the child
+    d = offset >= 1.0 or waited_l > 0                     # asked close behind the other, so it had to wait (1 s of headroom)
+    check("S2 both reads logged, one of them waited", a and b and c and d, "a=%s b=%s c=%s d=%s offset=%.3f done_l-att_e=%.3f done_l-att_l=%.3f waited_l=%s %s" % (a, b, c, d, offset, done_l - att_e, done_l - att_l, waited_l, reads))
 else:
     check("S2 both reads logged, one of them waited", False, str(outs))
 

@@ -10,3 +10,6 @@ Change (tests/sitegate_test.py only; job/sitegate.py untouched):
 3. Replace the fixed bound: later.attempt + later.waited >= earlier.attempt + gap - 0.15 (0.1 s log rounding + clock slack). Holds for any start offset. Also: if the offset between attempts is under gap - 0.5, the later one must have waited > 0.
 
 Proof: 20 runs under 4 CPU burners, mutation (reserve skips wait) red on both S2 checks, leak_check.
+
+## Round 2 (Nate review of PR 184 head c167ad6)
+The round 1 waited check still depended on lock time (red 6 of 6 with the lock held 0.15 s longer, gap check green). Replaced with relations from the later finisher's printed done / waited / ask: a done_l >= att_e + gap - 0.02; b done_l - att_l >= waited_raw - 0.02; c log read 2 waited_s == round(waited_raw, 1) and len(reads) == 2; d offset < 1.0 implies waited_raw > 0. Gap check unchanged. Proof: 12 burners x 20 runs, slow-lock probe 6/6, both mutants red on both S2 checks, leak_check.
