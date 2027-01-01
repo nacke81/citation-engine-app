@@ -33,6 +33,20 @@ urllib.request.urlopen = _no_net
 import mail_scan as MS, vendor_reply as VR, businesses as B, capsolver_solve as CS, chrome_keepalive as KA, verify_send as VS
 spec = importlib.util.spec_from_file_location("nm_listings_relay", os.path.join(HERE, "..", "ops", "nm_listings_relay.py")); RL = importlib.util.module_from_spec(spec); spec.loader.exec_module(RL)
 import datetime as DT
+# t_2e1f2f99: THE test clock (same pattern as vendor_reply_test, t_9987aac9). Every freshness read in the mail code (the relay day window, the 15 minute heartbeat test,
+# the guard's read) runs on NOW, never the wall clock, so this file is green on any real date. The fixture heartbeats are written from NOW too.
+import types as _types
+NOW = DT.datetime(2026, 12, 30, 12, 0, 0, tzinfo=DT.timezone.utc)
+def fake_dt_module(at):
+    class _FixedDT(DT.datetime):
+        @classmethod
+        def now(cls, tz=None): return at if tz is not None else at.replace(tzinfo=None)
+    class _FixedDate(DT.date):
+        @classmethod
+        def today(cls): return at.date()
+    m = _types.ModuleType("datetime"); m.__dict__.update({k: v for k, v in vars(DT).items() if not k.startswith("__")}); m.datetime = _FixedDT; m.date = _FixedDate
+    return m
+MS.datetime = VR.datetime = fake_dt_module(NOW)
 
 ok = []
 def check(n, c, d=""):
@@ -47,7 +61,7 @@ SUBJ1 = "Re:[## 347141 ##] Fix an Incorrect Business:  ID: 1330049076 - www.cham
 def line(i, frm, subj, rec="2026-12-10T12:00:00Z", **kw): return dict({"id": i, "from": frm, "subject": subj, "received": rec, "links": [], "codes": []}, **kw)
 MAIL1 = line("m1", SUP, SUBJ1, "2026-12-01T20:27:04Z", excerpt="All of our data must match with Google. Change it on Google first.")
 def hb(minutes_ago=1):
-    t = DT.datetime.now(DT.timezone.utc) - DT.timedelta(minutes=minutes_ago)
+    t = NOW - DT.timedelta(minutes=minutes_ago)
     json.dump({"last_ok": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "query": "pinned", "count": 0}, open(RELAY + ".heartbeat.json", "w"))
 def relay(lines):
     with open(RELAY, "w", encoding="utf-8") as f: f.write("".join(json.dumps(l) + "\n" for l in lines))
@@ -161,7 +175,7 @@ for label, age in (("+30 s (inside the 60 s slack)", -30), ("899 s old", 899), (
 
 # ---- F3 relay: thread get without a messages list ---------------------------------------------------------------------------------------------------
 HBO = os.path.join(FENCE, "hb-relay.jsonl"); HBF = HBO + ".heartbeat.json"
-T0 = DT.datetime(2026, 12, 30, 12, 0, 0, tzinfo=DT.timezone.utc)
+T0 = NOW
 def run_relay(gog):
     for p in (HBO, HBF):
         if os.path.exists(p): os.remove(p)
@@ -307,6 +321,14 @@ v = VR.check_send(qrow())
 check("F7a an UNDATED mail is never covered by the date, even a ruled-through date in 2099", not v["allowed"] and "UNREAD DIRECTORY MAIL (1)" in v["reasons"][0], str(v["reasons"]))
 relay([later("und", "")]); write_q([crow(directory_mail_ruled_through="2099-01-01T00:00", directory_mail_ruled_ids=["und"])])
 check("F7a ...and the same undated mail is ruled once its id is in the list", VR.check_send(qrow())["allowed"], "")
+# t_2e1f2f99 pin: the guard's 60-day read runs on the test clock. Move that clock a year forward (heartbeat moved with it) and the 12-05 mail leaves the window, so the block above must go;
+# if the guard read the wall clock instead, this check would not follow the fake clock and F7a would go red on its own on 2027-02-03.
+write_q([crow(directory_mail_ruled_through="2026-12-12T08:00", directory_mail_ruled_ids=["fn2"])]); relay([later("fn2", "2026-12-12T08:00:00Z", "Ruled note"), later("old1", "2026-12-05T08:00:00Z", "Older-dated note")])
+_real_now = NOW; NOW = _real_now + DT.timedelta(days=365); MS.datetime = VR.datetime = fake_dt_module(NOW); hb()
+v_far = VR.check_send(qrow())
+NOW = _real_now; MS.datetime = VR.datetime = fake_dt_module(NOW); hb()
+v_near = VR.check_send(qrow())
+check("F7a clock pin: the guard's read follows the test clock (a year later the 12-05 mail is outside GUARD_DAYS and the block goes; at NOW it blocks)", v_far["allowed"] and not v_near["allowed"], "%s | %s" % (v_far["reasons"], v_near["reasons"]))
 rc, o, e = cs("nm-fix-chamberofcommerce"); write_q([crow(directory_mail_ruled_through="2026-12-12T08:00", directory_mail_ruled_ids=["fn2"])]); relay([later("old1", "2026-12-05T08:00:00Z")])
 n_s = len(SOLVES); rc, o, e = cs("nm-fix-chamberofcommerce")
 check("F7a capsolver_solve refuses the same row too (exit 3, no solve)", rc == 3 and len(SOLVES) == n_s and "UNREAD DIRECTORY MAIL (1)" in json.loads(o)["reason"], o[:200])
