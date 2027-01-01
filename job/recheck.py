@@ -1127,6 +1127,8 @@ def recheck(q, ident, *, plain=None, chrome=None, record=None, db=None, queue_pa
         if backoff_only or proof_live: raise Q.QueueError("--any-state never combines with --backoff-only or --proof-live")
         if not only: raise Q.QueueError("--any-state needs --row ID (it reads named rows only)")
     day = today or datetime.date.today().isoformat()
+    if today and mail is not None and getattr(mail, "now", 1) is None:   # t_9987aac9: --today rules the relay read's day window too, not the wall clock
+        mail.now = datetime.datetime.strptime(today, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc) + datetime.timedelta(days=1)
     canonical = q.get("canonical")
     if not canonical or not all(canonical.get(k) for k in ("name", "address", "phone")):
         raise Q.QueueError("queue has no canonical name/address/phone")
