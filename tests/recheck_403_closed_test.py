@@ -86,6 +86,22 @@ check("turnstile widget inside a contact form is not a wall (the Localstar shape
 check("turnstile widget outside any form: not kept", R.rendered_listing_403(fpage(403, shell(TS + full())), CANON) is False)
 check("challenge iframe inside a form: still not kept", R.rendered_listing_403(fpage(403, shell("<form><iframe src='https://challenges.cloudflare.com/x'></iframe></form>" + full())), CANON) is False)
 check("hcaptcha inside a form: still not kept", R.rendered_listing_403(fpage(403, shell("<form><div class='h-captcha'></div></form>" + full())), CANON) is False)
+# round 2 (Nate, live Localstar capture): Turnstile api.js in a form and Google's invisible aframe iframe are harmless; everything else still counts
+TSJS = '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async="" defer=""></script>'
+AFR = '<iframe src="https://www.google.com/recaptcha/api2/aframe" style="display: none;"></iframe>'
+def kept(html): return R.rendered_listing_403(fpage(403, shell(html)), CANON)
+check("live shape: form with Turnstile api.js + div, aframe iframe at the end: kept", kept("<form>%s%s<input name=m></form>" % (TSJS, TS) + full() + AFR) is True)
+check("aframe enterprise iframe alone: kept", kept(full() + AFR.replace("api2", "enterprise")) is True)
+check("negative: Turnstile api.js script outside any form: not kept", kept(TSJS + full()) is False)
+check("negative: recaptcha/api2/anchor iframe: not kept", kept(full() + AFR.replace("aframe", "anchor")) is False)
+check("negative: recaptcha bframe iframe: not kept", kept(full() + AFR.replace("aframe", "bframe")) is False)
+check("negative: aframe iframe plus a g-recaptcha div: not kept", kept(full() + AFR + '<div class="g-recaptcha" data-sitekey="0xFAKE"></div>') is False)
+check("negative: aframe iframe carrying a g-recaptcha class: not kept", kept(full() + AFR.replace("<iframe ", '<iframe class="g-recaptcha" ')) is False)
+check("negative: /cdn-cgi/challenge-platform reference inside a form: not kept", kept("<form><script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script><input name=m></form>" + full()) is False)
+check("negative: other challenges.cloudflare.com script inside a form: not kept", kept("<form><script src='https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/orchestrate/x'></script></form>" + full()) is False)
+check("negative: recaptcha api.js script: not kept", kept(full() + '<script src="https://www.google.com/recaptcha/api.js"></script>') is False)
+check("negative: unclosed form does not shelter Turnstile: not kept", kept("<form>%s%s<input name=m>" % (TSJS, TS) + full()) is False)
+check("negative: Turnstile api.js in a form but a div outside it: not kept", kept("<form>%s</form>%s" % (TSJS, TS) + full()) is False)
 # a wall phrase after char 4000 (kills M2, whole text is scanned)
 long_html = "<html><body>%s<div>%s</div><p>Pardon our interruption</p></body></html>" % (full(), "Directory of local senior care providers. " * 130)
 lp = fpage(403, long_html)
@@ -114,7 +130,9 @@ LURL = "https://www.localstar.org/alder-care-consulting-and-solutions"
 lh = LHTML.replace(MASKED, "(270) 555-0142")
 lpg = R.Page(403, LURL, claim.html_to_text(lh), [], html=lh)
 check("Localstar saved page (403, phone revealed): rendered_listing_403 is True", R.rendered_listing_403(lpg, LCAN) is True)
-check("Localstar saved page: no new wall phrase or captcha marker hits it", not R.WALL_403_RE.search(lpg.text) and not R.captcha_widget(lh))
+check("Localstar fixture carries the live Turnstile api.js script inside the form and the recaptcha aframe iframe", "turnstile/v0/api.js" in lh and "recaptcha/api2/aframe" in lh and lh.index("api.js") < lh.index("cf-turnstile") < lh.index("</form>") < lh.index("aframe"))
+check("Localstar saved page: captcha_widget(fixture) is False", R.captcha_widget(lh) is False)
+check("Localstar saved page: no new wall phrase hits it", not R.WALL_403_RE.search(lpg.text))
 pg, how, c = R.read_listing(LURL, lambda u: R.Page(200, LURL, claim.html_to_text(LHTML), [], html=LHTML), lambda u: lpg, LCAN)
 check("Localstar saved page through the 403 path reads match via chrome", c["verdict"] == "match" and how == "chrome", "%s %s" % (how, c["verdict"]))
 

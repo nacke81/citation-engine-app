@@ -345,13 +345,31 @@ WALL_403_RE = re.compile(r"(?i)unusual traffic|pardon our interruption|enable ja
 CAPTCHA_HTML_RE = re.compile(r"(?i)hcaptcha|h-captcha|challenges\.cloudflare\.com|recaptcha|g-recaptcha|px-captcha|/cdn-cgi/challenge-platform")
 TURNSTILE_RE = re.compile(r"(?i)cf-turnstile")
 FORM_RE = re.compile(r"(?is)<form\b.*?</form>")
+TS_SCRIPT_RE = re.compile(r"(?is)<script\b[^>]*\bsrc\s*=\s*[\"']?https?://challenges\.cloudflare\.com/turnstile/v0/api\.js[^>]*>(?:\s*</script>)?")
+TS_TAG_RE = re.compile(r"(?is)<[a-z][^>]*\bcf-turnstile\b[^>]*>")
+AFRAME_RE = re.compile(r"(?is)<iframe\b[^>]*\bsrc\s*=\s*[\"']?https?://(?:www\.)?google\.com/recaptcha/(?:api2|enterprise)/aframe[\"'\s>?][^>]*>(?:\s*</iframe>)?")
+IGNORED_SRC_RE = re.compile(r"(?i)https?://(?:challenges\.cloudflare\.com/turnstile/v0/api\.js|(?:www\.)?google\.com/recaptcha/(?:api2|enterprise)/aframe)")
+
+
+def _drop_ignorable(m):
+    """Remove an ignorable tag only when nothing else in it is a captcha marker (class=g-recaptcha on an aframe iframe stays a wall)."""
+    rest = IGNORED_SRC_RE.sub(" ", m.group(0))
+    return m.group(0) if CAPTCHA_HTML_RE.search(rest) else " "
+
+
+def _drop_turnstile_tag(m):
+    rest = re.sub(r"(?i)cf-turnstile(-response)?", " ", m.group(0))
+    return m.group(0) if CAPTCHA_HTML_RE.search(rest) else " "
 
 
 def captcha_widget(html):
-    """A captcha marker in the markup. A bare cf-turnstile widget INSIDE a <form> is the contact form's spam check on a real listing (the Localstar saved page has one),
-    not a challenge page, so only that one marker is ignored there. A Turnstile div outside a form, or any challenges.cloudflare.com reference, still counts."""
+    """A captcha marker in the markup. Three harmless shapes on a real listing are ignored, nothing else (t_d9f01e00 round 2, the live Localstar page has all three):
+    inside a <form> the Turnstile api.js script and the cf-turnstile element (the contact form's spam check), and Google's invisible recaptcha aframe iframe anywhere.
+    A Turnstile script or div outside a form, any other challenges.cloudflare.com reference, /cdn-cgi/challenge-platform, hcaptcha, recaptcha anchor/bframe/api.js, g-recaptcha, px-captcha all count."""
     html = html or ""
-    return bool(CAPTCHA_HTML_RE.search(html) or TURNSTILE_RE.search(FORM_RE.sub(" ", html)))
+    html = FORM_RE.sub(lambda f: TS_TAG_RE.sub(_drop_turnstile_tag, TS_SCRIPT_RE.sub(_drop_ignorable, f.group(0))), html)
+    html = AFRAME_RE.sub(_drop_ignorable, html)
+    return bool(CAPTCHA_HTML_RE.search(html) or TURNSTILE_RE.search(html))
 
 
 def rendered_listing_403(page, canonical):
