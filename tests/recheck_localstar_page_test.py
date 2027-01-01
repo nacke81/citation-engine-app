@@ -73,7 +73,7 @@ how, c = run(m, page(403, "(270) 555-0142"))
 check("mutant 403 page thrown away again: a) red (not a match)", c["verdict"] != "match", c["verdict"])
 m = mut("anystatus", "page.status != 403 or", "False or")
 check("mutant any status usable: 429 page read as usable -> red", m.rendered_listing_403(page(429, "(270) 555-0142"), CANON) is True)
-m = mut("nowall", "if WALL_RE.search(page.text[:4000]) or CF_WALL_RE.search(page.text[:4000]): return False", "pass")
+m = mut("nowall", "if WALL_RE.search(page.text) or CF_WALL_RE.search(page.text) or WALL_403_RE.search(page.text): return False", "pass")
 check("mutant wall text ignored: Cloudflare 403 read as usable -> red", m.rendered_listing_403(cf, CANON) is True)
 
 # ---- layer 2: real Chromium ---------------------------------------------------------------------------------------------------------

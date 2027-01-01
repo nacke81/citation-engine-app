@@ -128,7 +128,7 @@
         <label class="field">Your name *<input type="text" name="name" required maxlength="150" value=""></label>
         <label class="field">Email *<input type="email" name="email" required value=""></label>
         <label class="field">Phone<input type="tel" name="mobile" maxlength="50" value=""></label>
-        <div class="field field-full human-check"><div class="cf-turnstile" data-sitekey="0x4AAAAAAGt58wKqaxFK1lpL" data-theme="light" data-size="flexible" data-response-field-name="cf-turnstile-response"></div></div>        <label class="field field-full">Message *<textarea name="message" rows="5" required maxlength="5000"></textarea></label>
+        <div class="field field-full human-check"><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async="" defer=""></script><div class="cf-turnstile" data-sitekey="0x4AAAAAAGt58wKqaxFK1lpL" data-theme="light" data-size="flexible" data-response-field-name="cf-turnstile-response"></div></div>        <label class="field field-full">Message *<textarea name="message" rows="5" required maxlength="5000"></textarea></label>
         <div class="field-full"><button class="btn btn-primary" type="submit"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg> Send message</button></div>
       </form>
     </section>
@@ -277,5 +277,6 @@
   </div>
 </footer>
 <script src="/assets/js/app.js"></script>
+<iframe src="https://www.google.com/recaptcha/api2/aframe" style="display: none;"></iframe>
 </body>
 </html>
