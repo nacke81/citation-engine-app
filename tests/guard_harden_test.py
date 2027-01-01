@@ -32,6 +32,18 @@ urllib.request.urlopen = _no_net
 import mail_scan as MS, vendor_reply as VR, businesses as B, buildqueue as Q, capsolver_solve as CS, build_runner as BR, chrome_keepalive as KA
 spec = importlib.util.spec_from_file_location("nm_listings_relay", os.path.join(HERE, "..", "ops", "nm_listings_relay.py")); RL = importlib.util.module_from_spec(spec); spec.loader.exec_module(RL)
 import datetime as DT
+# t_2e1f2f99: THE test clock (same pattern as vendor_reply_test, t_9987aac9). Every freshness read in the mail code (the relay day window, the 15 minute heartbeat test,
+# the guard's read) runs on NOW, never the wall clock, so this file is green on any real date. The fixture heartbeats are written from NOW too. (Fixture mail dated 2026-12-01 left the 60 day window on 2027-01-30.)
+import types as _types
+NOW = DT.datetime(2026, 12, 30, 12, 0, 0, tzinfo=DT.timezone.utc)
+class _FixedDT(DT.datetime):
+    @classmethod
+    def now(cls, tz=None): return NOW if tz is not None else NOW.replace(tzinfo=None)
+class _FixedDate(DT.date):
+    @classmethod
+    def today(cls): return NOW.date()
+FAKE_DT = _types.ModuleType("datetime"); FAKE_DT.__dict__.update({k: v for k, v in vars(DT).items() if not k.startswith("__")}); FAKE_DT.datetime = _FixedDT; FAKE_DT.date = _FixedDate
+MS.datetime = FAKE_DT; VR.datetime = FAKE_DT
 
 ok = []
 def check(n, c, d=""):
@@ -45,7 +57,7 @@ SUBJ1 = "Re:[## 347141 ##] Fix an Incorrect Business:  ID: 1330049076 - www.cham
 def line(i, frm, subj, rec="2026-12-10T12:00:00Z", **kw): return dict({"id": i, "from": frm, "subject": subj, "received": rec, "links": [], "codes": []}, **kw)
 MAIL1 = line("m1", SUP, SUBJ1, "2026-12-01T20:27:04Z", excerpt="All of our data must match with Google. Change it on Google first.")
 def hb(minutes_ago=1):
-    t = DT.datetime.now(DT.timezone.utc) - DT.timedelta(minutes=minutes_ago)
+    t = NOW - DT.timedelta(minutes=minutes_ago)
     json.dump({"last_ok": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "query": "pinned", "count": 0}, open(RELAY + ".heartbeat.json", "w"))
 def relay(lines):
     with open(RELAY, "w", encoding="utf-8") as f: f.write("".join(json.dumps(l) + "\n" for l in lines))
@@ -133,7 +145,7 @@ check("I3 a verify id reads no mail: the reply guard is never called for it", "r
 
 # ---- R item 2 ------------------------------------------------------------------------------------------------------------------------------------
 HBO = os.path.join(FENCE, "hb-relay.jsonl"); HBF = HBO + ".heartbeat.json"
-T0 = DT.datetime(2026, 12, 30, 12, 0, 0, tzinfo=DT.timezone.utc)
+T0 = NOW
 def run_relay(gog):
     for p in (HBO, HBF):
         if os.path.exists(p): os.remove(p)
