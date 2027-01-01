@@ -201,6 +201,8 @@ jobs:
         run: python tests/recheck_reveal_test.py
       - name: Recheck keeps a rendered HTTP 403 listing that shows our block, saved Localstar page (t_60bc57bc round 2)
         run: python tests/recheck_localstar_page_test.py
+      - name: Recheck 403 keep-rule fails closed (unknown wall wording, captcha widgets, floors, mutants; t_d9f01e00)
+        run: python tests/recheck_403_closed_test.py
       - name: Recheck reads signed out (fresh context, never the signed-in profile)
         run: python tests/recheck_signedout_test.py
       - name: Recheck subdomain-root permalink (t_d99f99ea)
