@@ -75,7 +75,7 @@ NEGMAILS = [relay_line("n%d" % i, f, s) for i, (_k, f, s) in enumerate(NEG)]
 RECEIPTMAIL = relay_line("rc1", RECEIPT[1], RECEIPT[2])
 import datetime as DT
 def write_hb(minutes_ago=1, path=None, when=None):
-    t = when or (DT.datetime.now(DT.timezone.utc) - DT.timedelta(minutes=minutes_ago))
+    t = when or (NOW - DT.timedelta(minutes=minutes_ago))   # t_9987aac9: from the test clock, not the wall clock
     json.dump({"last_ok": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "query": "pinned", "count": 0}, open((path or RELAY) + ".heartbeat.json", "w"))
 def write_relay(lines, hb=1):
     open(RELAY, "w", encoding="utf-8").write("".join(json.dumps(l) + "\n" for l in lines))
@@ -83,6 +83,17 @@ def write_relay(lines, hb=1):
         if os.path.exists(RELAY + ".heartbeat.json"): os.remove(RELAY + ".heartbeat.json")
     else: write_hb(hb)
 NOW = DT.datetime(2026, 12, 30, tzinfo=DT.timezone.utc)
+# t_9987aac9: THE test clock. Every freshness read in the mail code (the relay day window, the 15 minute heartbeat test, the guard's read) runs on NOW, never the wall clock,
+# so this file is green on any real date. mail_scan and vendor_reply get a `datetime` module whose now()/today() answer NOW; the fixture heartbeats are written from NOW too.
+import types as _types
+class _FixedDT(DT.datetime):
+    @classmethod
+    def now(cls, tz=None): return NOW if tz is not None else NOW.replace(tzinfo=None)
+class _FixedDate(DT.date):
+    @classmethod
+    def today(cls): return NOW.date()
+FAKE_DT = _types.ModuleType("datetime"); FAKE_DT.__dict__.update({k: v for k, v in vars(DT).items() if not k.startswith("__")}); FAKE_DT.datetime = _FixedDT; FAKE_DT.date = _FixedDate
+MS.datetime = FAKE_DT; VR.datetime = FAKE_DT
 def relay_msgs(): return MS.read_relay_messages(RELAY, days=60, now=NOW)
 
 # ---- C classes -----------------------------------------------------------------------------------------------------------------------------------
@@ -419,6 +430,19 @@ check("M a MISSING relay file prints MAIL NOT READ too (it used to set no error 
 write_relay([MAIL1] + NEGMAILS, hb=1)
 rc, out, err = cli(["--queue", QP, "--row", "nm-fix-chamberofcommerce", "--no-chrome", "--today", "2026-12-29"])
 check("M a fresh relay prints no MAIL NOT READ", "MAIL NOT READ" not in out and "VENDOR REPLIED" in out, out)
+
+# ---- K the clock (t_9987aac9): --today rules the relay read's day window, not the wall clock -------------------------------------------------------
+write_relay([MAIL1] + NEGMAILS, hb=1)
+_sc = R.mail_scanner("NM", IDENT)
+_d0 = DT.datetime(2026, 12, 29, tzinfo=DT.timezone.utc)
+_sc.now = _d0
+check("K a scanner pinned to 2026-12-29 sees the 2026-12-01 relay mail", any(m["uid"] == MAIL1["id"] for m in _sc.messages()), "")
+_sc2 = R.mail_scanner("NM", IDENT)
+_sc2.now = _d0 + DT.timedelta(days=365)
+check("K the same relay read pinned a year later does not see it (the seam, not the wall clock, rules)", not any(m["uid"] == MAIL1["id"] for m in _sc2.messages()), "")
+_sc3 = R.mail_scanner("NM", IDENT)
+R.recheck(json.load(open(QP)), IDENT, plain=plain, chrome=None, record=real_record, db=SINK, queue_path=QP, today="2026-12-29", use_chrome=False, only={"nm-fix-chamberofcommerce"}, write=False, mail=_sc3)
+check("K recheck(today=2026-12-29) sets the scanner clock to that day, not the real one", _sc3.now is not None and _sc3.now.date() == DT.date(2026, 12, 30), str(_sc3.now))
 
 # ---- D rows that never asked, rows that are done (round 2, fix 5): the DesignRush sales pitch --------------------------------------------------
 write_relay([PITCHMAIL] + NEGMAILS)

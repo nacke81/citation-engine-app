@@ -671,8 +671,9 @@ def reader_for(code):
 class MailScanner:
     """recheck's mail source: reads the mailbox ONCE (lazily), then answers find(directory) from memory. A mailbox that cannot be read is reported once and
     answers None, so a recheck run never fails on mail. messages= injects fixtures."""
-    def __init__(self, messages=None, reader=None, name=None, log=print, open_domains=True):
+    def __init__(self, messages=None, reader=None, name=None, log=print, open_domains=True, now=None):
         self._msgs, self._reader, self.name, self.log, self.error = messages, reader, name, log, None   # no `reader or read_messages`: no reader = no read (t_53e7125a)
+        self.now = now   # t_9987aac9: the clock the relay read cuts its day window from (None = the real clock); recheck sets it from --today
         self.open_domains = open_domains   # t_827a0998: the relay (NM) maps an unlisted queue Directory to its own host for vendor replies
 
     def messages(self):
@@ -680,7 +681,7 @@ class MailScanner:
             self._msgs, self.error = [], "no mail_reader configured for %s" % (self.name or "this business")
             self.log("mail scan skipped: %s" % self.error)
         if self._msgs is None:
-            try: self._msgs = self._reader()
+            try: self._msgs = self._reader(now=self.now) if (self.now is not None and is_relay_reader(self._reader)) else self._reader()
             except Exception as e:
                 self._msgs, self.error = [], type(e).__name__ + ": " + str(e)[:100]
                 self.log("mail scan unavailable: %s" % self.error)
