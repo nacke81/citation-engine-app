@@ -73,6 +73,12 @@ check("page.err set: not kept", R.rendered_listing_403(fpage(403, shell(full()),
 ours = {"name": "Alder Care Consulting & Solutions", "street": "100 Example Drive", "city": "Exampleton", "state": "KY", "zip": "40000", "phone": "(270) 555-0142"}
 HIDDEN = {"script JSON": shell("<h2>Welcome</h2><script type='application/ld+json'>%s</script>" % json.dumps(ours)),
           "input value": shell("<h2>Claim your listing</h2><form><input name=n value='Alder Care Consulting &amp; Solutions'><input name=a value='100 Example Drive'><input name=c value='Exampleton, KY 40000'><input name=p value='(270) 555-0142'></form>")}
+HID2 = {}; HID2["display:none block"] = shell("<h2>Welcome</h2><div style='display:none'>%s</div>" % full())
+HID2["hidden attribute block"] = shell("<h2>Welcome</h2><div hidden>%s</div>" % full())
+# the visible text of a fake page is what the browser shows: hidden markup is dropped, so a fake page built from the hidden html must carry no visible NAP
+def visible_only(h): return R.Page(403, URL, claim.html_to_text(shell("<h2>Welcome</h2>")), [], html=h)
+for k, h in {**HIDDEN, **HID2}.items():
+    check("hidden NAP only (%s), html holds it, visible text does not: not kept" % k, R.rendered_listing_403(visible_only(h), CANON) is False)
 for k, h in HIDDEN.items():
     check("hidden NAP only (%s) with a visible shell: not kept" % k, R.rendered_listing_403(fpage(403, h), CANON) is False)
 TS = '<div class="cf-turnstile" data-sitekey="0xFAKE"></div>'
