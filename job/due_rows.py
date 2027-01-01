@@ -25,7 +25,9 @@ REPORT_FILE = "due-rows-undated.json"
 REVIEWER = "".join(["na", "ck", "e-me", "dia"])   # Hermes profile that runs `kanban create` for board citations (assembled like postcard_step: the repo leak check denylists the literal)
 _card_runner = None   # tests inject a fake; None means subprocess.run
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")   # the address shape; _scrub_email applies it (re.sub on it alone is quadratic on a long run of address characters with no @)
+_LOCAL_CH = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._%+-")
+_DOMAIN = re.compile(r"[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 _SURR = re.compile("[\ud800-\udfff]")   # a lone surrogate (a valid pair is one astral character already, never two of these)
 _SECRET = re.compile(r"\b(?:(?:sk|pk|rk)[-_](?:live|test)[-_][A-Za-z0-9]{8,}|ghp_[A-Za-z0-9]{20,}|xox[abposr]-[A-Za-z0-9-]{10,})\b")
 NOTE_CAP = 1500        # chars per history note in a card body (t_b7f9a80f F3)
@@ -129,10 +131,29 @@ def _drop_char(c):
     return c not in "\n\t" and (unicodedata.category(c) in ("Cc", "Cf") or c in "\u0085\u2028\u2029")
 
 
+def _scrub_email(s, repl="[email removed]"):
+    """Same output as _EMAIL.sub(repl, s), in linear time. A match is a run of local characters that ends at an '@' and a domain after it.
+    re.sub tries every start in a long run (quadratic), and its first success starts at the run start or where the last match ended."""
+    out, pos, at = [], 0, s.find("@")
+    while at != -1:
+        start = at
+        while start > pos and s[start - 1] in _LOCAL_CH:
+            start -= 1
+        m = _DOMAIN.match(s, at + 1) if start < at else None
+        if m:
+            out.append(s[pos:start]); out.append(repl)
+            pos = m.end()
+            at = s.find("@", pos)
+        else:
+            at = s.find("@", at + 1)
+    out.append(s[pos:])
+    return "".join(out)
+
+
 def _clean(s):
     s = _SURR.sub("\ufffd", str(s))
-    s = "".join(c for c in s if not _drop_char(c))   # Cc and Cf (bidi, zero width, BOM, C0, DEL, NEL) and LS/PS go; newline and tab stay
-    s = _EMAIL.sub("[email removed]", s)   # a card body carries no mailbox address, even when a history note does
+    s = s.translate({ord(c): None for c in set(s) if _drop_char(c)})   # one category lookup per distinct character, not per character; Cc and Cf (bidi, zero width, BOM, C0, DEL, NEL) and LS/PS go; newline and tab stay
+    s = _scrub_email(s)   # a card body carries no mailbox address, even when a history note does
     return _SECRET.sub("[secret removed]", s)   # nor a key-shaped token; phones stay, by spec
 
 
