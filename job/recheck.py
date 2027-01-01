@@ -337,11 +337,48 @@ def osm_fetch(url, getter=None):
     return Page(200, url, "\n".join(l for l in lines if l))
 
 
+# t_d9f01e00: wall wording and captcha markers for the 403 keep-rule ONLY. Never used for a 200 page (walled() / wall_reason() are unchanged).
+WALL_403_RE = re.compile(r"(?i)unusual traffic|pardon our interruption|enable javascript and cookies|why have i been blocked|bot detection|complete the challenge|"
+                         r"too many requests|temporarily restricted|you have been blocked|one more step|security check|incapsula incident|ddos protection|ray id|"
+                         r"forbidden|don'?t have permission|permission to access|access to this page has been denied|suspicious activity|robot or human|"
+                         r"are you a (robot|human)|captcha|you have been denied|request unsuccessful|automated (access|requests)")
+CAPTCHA_HTML_RE = re.compile(r"(?i)hcaptcha|h-captcha|challenges\.cloudflare\.com|recaptcha|g-recaptcha|px-captcha|/cdn-cgi/challenge-platform")
+TURNSTILE_RE = re.compile(r"(?i)cf-turnstile")
+FORM_RE = re.compile(r"(?is)<form\b.*?</form>")
+TS_SCRIPT_RE = re.compile(r"(?is)<script\b[^>]*\bsrc\s*=\s*[\"']?https?://challenges\.cloudflare\.com/turnstile/v0/api\.js[^>]*>(?:\s*</script>)?")
+TS_TAG_RE = re.compile(r"(?is)<[a-z][^>]*\bcf-turnstile\b[^>]*>")
+AFRAME_RE = re.compile(r"(?is)<iframe\b[^>]*\bsrc\s*=\s*[\"']?https?://(?:www\.)?google\.com/recaptcha/(?:api2|enterprise)/aframe[\"'\s>?][^>]*>(?:\s*</iframe>)?")
+IGNORED_SRC_RE = re.compile(r"(?i)https?://(?:challenges\.cloudflare\.com/turnstile/v0/api\.js|(?:www\.)?google\.com/recaptcha/(?:api2|enterprise)/aframe)")
+
+
+def _drop_ignorable(m):
+    """Remove an ignorable tag only when nothing else in it is a captcha marker (class=g-recaptcha on an aframe iframe stays a wall)."""
+    rest = IGNORED_SRC_RE.sub(" ", m.group(0))
+    return m.group(0) if CAPTCHA_HTML_RE.search(rest) else " "
+
+
+def _drop_turnstile_tag(m):
+    rest = re.sub(r"(?i)cf-turnstile(-response)?", " ", m.group(0))
+    return m.group(0) if CAPTCHA_HTML_RE.search(rest) else " "
+
+
+def captcha_widget(html):
+    """A captcha marker in the markup. Three harmless shapes on a real listing are ignored, nothing else (t_d9f01e00 round 2, the live Localstar page has all three):
+    inside a <form> the Turnstile api.js script and the cf-turnstile element (the contact form's spam check), and Google's invisible recaptcha aframe iframe anywhere.
+    A Turnstile script or div outside a form, any other challenges.cloudflare.com reference, /cdn-cgi/challenge-platform, hcaptcha, recaptcha anchor/bframe/api.js, g-recaptcha, px-captcha all count."""
+    html = html or ""
+    html = FORM_RE.sub(lambda f: TS_TAG_RE.sub(_drop_turnstile_tag, TS_SCRIPT_RE.sub(_drop_ignorable, f.group(0))), html)
+    html = AFRAME_RE.sub(_drop_ignorable, html)
+    return bool(CAPTCHA_HTML_RE.search(html) or TURNSTILE_RE.search(html))
+
+
 def rendered_listing_403(page, canonical):
     """t_60bc57bc: Localstar answers the rendered (Chrome) document HTTP 403 yet serves the whole listing, revealed phone included. A bare 403 is not a wall when
     the page has no wall text and carries the canonical business's own block: the read stays usable. Only 403; 401 / 429 / 5xx and any wall text stay walls."""
     if canonical is None or page.status != 403 or page.err or len((page.text or "").strip()) < 200: return False
-    if WALL_RE.search(page.text[:4000]) or CF_WALL_RE.search(page.text[:4000]): return False
+    # t_d9f01e00: an allow-rule fails closed. Unknown wall wording or a captcha widget must not pass, so the 403-only list is broad and scans the whole text.
+    if WALL_RE.search(page.text) or CF_WALL_RE.search(page.text) or WALL_403_RE.search(page.text): return False
+    if captcha_widget(page.html): return False
     return bool(read_block(page.text, canonical))
 
 
@@ -1108,6 +1145,8 @@ def recheck(q, ident, *, plain=None, chrome=None, record=None, db=None, queue_pa
         if backoff_only or proof_live: raise Q.QueueError("--any-state never combines with --backoff-only or --proof-live")
         if not only: raise Q.QueueError("--any-state needs --row ID (it reads named rows only)")
     day = today or datetime.date.today().isoformat()
+    if today and mail is not None and getattr(mail, "now", 1) is None:   # t_9987aac9: --today rules the relay read's day window too, not the wall clock
+        mail.now = datetime.datetime.strptime(today, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc) + datetime.timedelta(days=1)
     canonical = q.get("canonical")
     if not canonical or not all(canonical.get(k) for k in ("name", "address", "phone")):
         raise Q.QueueError("queue has no canonical name/address/phone")
