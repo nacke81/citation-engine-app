@@ -337,11 +337,30 @@ def osm_fetch(url, getter=None):
     return Page(200, url, "\n".join(l for l in lines if l))
 
 
+# t_d9f01e00: wall wording and captcha markers for the 403 keep-rule ONLY. Never used for a 200 page (walled() / wall_reason() are unchanged).
+WALL_403_RE = re.compile(r"(?i)unusual traffic|pardon our interruption|enable javascript and cookies|why have i been blocked|bot detection|complete the challenge|"
+                         r"too many requests|temporarily restricted|you have been blocked|one more step|security check|incapsula incident|ddos protection|ray id|"
+                         r"forbidden|don'?t have permission|permission to access|access to this page has been denied|suspicious activity|robot or human|"
+                         r"are you a (robot|human)|captcha|you have been denied|request unsuccessful|automated (access|requests)")
+CAPTCHA_HTML_RE = re.compile(r"(?i)hcaptcha|h-captcha|challenges\.cloudflare\.com|recaptcha|g-recaptcha|px-captcha|/cdn-cgi/challenge-platform")
+TURNSTILE_RE = re.compile(r"(?i)cf-turnstile")
+FORM_RE = re.compile(r"(?is)<form\b.*?</form>")
+
+
+def captcha_widget(html):
+    """A captcha marker in the markup. A bare cf-turnstile widget INSIDE a <form> is the contact form's spam check on a real listing (the Localstar saved page has one),
+    not a challenge page, so only that one marker is ignored there. A Turnstile div outside a form, or any challenges.cloudflare.com reference, still counts."""
+    html = html or ""
+    return bool(CAPTCHA_HTML_RE.search(html) or TURNSTILE_RE.search(FORM_RE.sub(" ", html)))
+
+
 def rendered_listing_403(page, canonical):
     """t_60bc57bc: Localstar answers the rendered (Chrome) document HTTP 403 yet serves the whole listing, revealed phone included. A bare 403 is not a wall when
     the page has no wall text and carries the canonical business's own block: the read stays usable. Only 403; 401 / 429 / 5xx and any wall text stay walls."""
     if canonical is None or page.status != 403 or page.err or len((page.text or "").strip()) < 200: return False
-    if WALL_RE.search(page.text[:4000]) or CF_WALL_RE.search(page.text[:4000]): return False
+    # t_d9f01e00: an allow-rule fails closed. Unknown wall wording or a captcha widget must not pass, so the 403-only list is broad and scans the whole text.
+    if WALL_RE.search(page.text) or CF_WALL_RE.search(page.text) or WALL_403_RE.search(page.text): return False
+    if captcha_widget(page.html): return False
     return bool(read_block(page.text, canonical))
 
 
